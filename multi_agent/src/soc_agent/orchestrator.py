@@ -31,7 +31,9 @@ from soc_agent.agents import SUB_AGENT_REGISTRY
 from soc_agent.audit_logger import AlertAuditLogger
 from soc_agent.citation_guard import verify_agent_claim
 from soc_agent.comm_bus import AgentCommBus
+from soc_agent.evolution import SelfEvolvingSOCEngine
 from soc_agent.graph_builder import build_agent_graph, build_entity_graph
+from soc_agent.harness import AgentExecutionHarness
 from soc_agent.models import NormalizedAlert, utc_now
 from soc_agent.store import SOCStore
 
@@ -58,6 +60,20 @@ _BENIGN_ADMIN_SIGNALS: list[tuple[str, int, str]] = [
     ("patch_compliance_task", 25, r"patch|compliance|inventory|healthcheck|monitoring"),
 ]
 
+
+_SUB_AGENT_OWNER: dict[str, str] = {
+    # Lead SOC Agent owns execution, payload & containment specialists
+    "sub_payload_decoder": "lead_soc_agent",
+    "sub_process_tree": "lead_soc_agent",
+    "sub_containment_readiness": "lead_soc_agent",
+    # Triage Categorization Lead owns threat intel, persistence & lateral-movement hunters
+    "sub_threat_intel": "triage_lead",
+    "sub_persistence_hunter": "triage_lead",
+    "sub_lateral_movement": "triage_lead",
+    # FP Validation Lead owns identity & privilege verification specialists
+    "sub_identity_impact": "fp_lead",
+    "sub_priv_esc": "fp_lead",
+}
 
 _SUB_AGENT_CITED_FIELDS: dict[str, list[str]] = {
     "sub_payload_decoder": ["hostname", "process_name", "command_line", "tactic", "technique_id"],
@@ -128,9 +144,16 @@ class SOCOrchestrator:
         self.store = store
         self.audit = AlertAuditLogger(store.data_dir)
         self.bus = AgentCommBus(store, self.audit)
+        self.harness = AgentExecutionHarness()
+        self.evolution = SelfEvolvingSOCEngine(store.data_dir)
         self._pool = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="soc-team")
 
     def submit_alert(self, alert: NormalizedAlert) -> str:
+        dedup = self.harness.check_deduplicate(
+            hostname=alert.hostname, title=alert.title, process_name=alert.process_name, alert_id=alert.alert_id,
+        )
+        if dedup["deduplicated"]:
+            return str(dedup["existing_alert_id"])
         dup_id = self.store.find_recent_duplicate(alert.hostname, alert.title, alert.tactic)
         if dup_id:
             return dup_id
@@ -147,6 +170,13 @@ class SOCOrchestrator:
         self.store.insert_alert(alert)
         self._run_investigation(alert, False)
         return self.store.get_alert(alert.alert_id) or {}
+
+    def contain_endpoint(self, alert_id: str, falcon: Any, *, action: str = "contain", note: str = "") -> dict[str, Any]:
+        """Delegate endpoint containment directly to the CrowdStrike Containment Agent."""
+        from soc_agent.containment import request_crowdstrike_containment
+        return request_crowdstrike_containment(
+            alert_id=alert_id, store=self.store, orchestrator=self, falcon=falcon, action=action, note=note,
+        )
 
     def _select_sub_agents_for_category(
         self,
@@ -182,6 +212,7 @@ class SOCOrchestrator:
                     "agent_id": agent_id,
                     "agent_name": agent_name,
                     "role": "sub_agent",
+                    "parent_agent_id": _SUB_AGENT_OWNER.get(agent_id, "lead_soc_agent"),
                     "task_brief": task_brief,
                     "spawn_reason": spawn_reason,
                 })
@@ -266,6 +297,7 @@ class SOCOrchestrator:
 
     def _run_investigation(self, alert: NormalizedAlert, async_reports: bool = False) -> None:
         aid = alert.alert_id
+        self.harness.record_alert_run()
         self.store.update_alert(aid, status="analyzing")
         # Persist immutable raw CrowdStrike payload (with SHA-256) + normalized telemetry
         self.audit.save_raw_and_normalized(aid, alert.raw_payload, alert.to_dict())
@@ -277,11 +309,15 @@ class SOCOrchestrator:
 
         ext_ips = [i["value"] for i in alert.iocs if i["type"] == "ip" and not i["value"].startswith(("10.", "192.168.", "172.16."))]
         urls = [i["value"] for i in alert.iocs if i["type"] == "url"]
-        sub_specs = self._select_sub_agents_for_category(
-            category, alert, mal_hits=mal_hits, ext_ips=ext_ips, urls=urls, decoded_cmd=decoded_cmd,
+        sub_specs = self.harness.clamp_sub_agents(
+            self._select_sub_agents_for_category(
+                category, alert, mal_hits=mal_hits, ext_ips=ext_ips, urls=urls, decoded_cmd=decoded_cmd,
+            )
         )
         ti_risk_boost = 25 if (ext_ips or urls) else 0
-        net_score = (mal_score + ti_risk_boost) - benign_score
+        evolved_matches = self.evolution.match_learned_patterns(alert)
+        evolved_delta = sum(int(r.get("score_delta") or 0) for r in evolved_matches)
+        net_score = (mal_score + ti_risk_boost + evolved_delta) - benign_score
 
         # Dynamic Core Team sizing (no fixed agent count): low-severity benign IT alerts skip Triage Lead (3 Core agents)
         include_triage_lead = not (
@@ -366,18 +402,20 @@ class SOCOrchestrator:
                 tier=tier_name, parent_agent_id=parent, task_brief=brief,
             )
 
-        self.bus.send(
-            aid,
-            from_agent="soc_supervisor",
-            to_agent="lead_soc_agent",
-            kind="roundtable_discuss",
-            subject=f"Roundtable Opened: {alert.title[:48]}",
-            body=(
-                f"Incoming CrowdStrike alert on `{alert.hostname}` (user `{alert.username}`, tactic `{alert.tactic}`, "
-                f"raw severity `{alert.raw_severity.upper()}`). Core Team ({core_count} agents): classify category and dynamically deploy only the Sub-Agents triggered by telemetry."
-            ),
-            thread_id="core_roundtable",
-        )
+        for ag_id, ag_name, _role, tier_name, _parent, brief, _reason in core_team:
+            if tier_name == "core_team":
+                self.bus.send(
+                    aid,
+                    from_agent="soc_supervisor",
+                    to_agent=ag_id,
+                    kind="roundtable_discuss",
+                    subject=f"Activate {ag_name}: {alert.title[:42]}",
+                    body=(
+                        f"Incoming CrowdStrike alert on `{alert.hostname}` (user `{alert.username}`, tactic `{alert.tactic}`, "
+                        f"raw severity `{alert.raw_severity.upper()}`). Assignment: {brief}"
+                    ),
+                    thread_id="core_roundtable",
+                )
         triage_cit: dict[str, Any] = {"cited_fields": [], "verified": True}
         if include_triage_lead:
             triage_body = (
@@ -434,25 +472,30 @@ class SOCOrchestrator:
             "signed_status": alert.signed_status,
             "iocs": alert.iocs[:8],
         }
+        active_core_ids = {c[0] for c in core_team}
         for spec in sub_specs:
+            owner_id = spec.get("parent_agent_id") or _SUB_AGENT_OWNER.get(spec["agent_id"], "lead_soc_agent")
+            if owner_id not in active_core_ids:
+                owner_id = "lead_soc_agent"
+            spec["parent_agent_id"] = owner_id
             self.store.record_agent(
                 aid,
                 agent_id=spec["agent_id"],
                 agent_name=spec["agent_name"],
                 role=spec["role"],
                 tier="sub_agent",
-                parent_agent_id="lead_soc_agent",
+                parent_agent_id=owner_id,
                 task_brief=spec["task_brief"],
             )
             self.bus.send(
                 aid,
-                from_agent="lead_soc_agent",
+                from_agent=owner_id,
                 to_agent=spec["agent_id"],
                 kind="sub_deploy",
                 subject=f"Deploy {spec['agent_name']} (Category: {category})",
                 body=f"Task: {spec['task_brief']} | Inputs supplied: host={alert.hostname}, lineage={alert.parent_process}->{alert.process_name}, {len(alert.iocs)} IOC(s).",
                 thread_id="sub_deployment",
-                metadata={"data_inputs": data_inputs},
+                metadata={"data_inputs": data_inputs, "parent_agent_id": owner_id},
             )
 
         # =====================================================================
@@ -487,8 +530,15 @@ class SOCOrchestrator:
                 sub_conclusions[s_id] = f"Completed targeted inspection for {spec['agent_name']}."
                 sub_citations[s_id] = verify_agent_claim(alert, sub_conclusions[s_id], claimed_fields=["hostname"])
 
-        # Peer-to-peer discussion across all deployed Sub-Agents via AgentCommBus
-        self.bus.peer_ring_discuss(aid, sub_conclusions, thread_id="sub_peer_discussion")
+        # Peer-to-peer discussion grouped cleanly within each Core Lead's specialist sub-team
+        subs_by_owner: dict[str, dict[str, str]] = {}
+        for spec in sub_specs:
+            s_id = spec["agent_id"]
+            owner = spec.get("parent_agent_id") or "lead_soc_agent"
+            subs_by_owner.setdefault(owner, {})[s_id] = sub_conclusions[s_id]
+        for _owner, group_conclusions in subs_by_owner.items():
+            if len(group_conclusions) >= 2:
+                self.bus.peer_ring_discuss(aid, group_conclusions, thread_id="sub_peer_discussion")
 
         # =====================================================================
         # PHASE 4: SUB-AGENTS REPORT CONCLUSION -> LEAD AGENT -> SUPERVISOR
@@ -496,10 +546,11 @@ class SOCOrchestrator:
         for s_id in sub_ids:
             cit = sub_citations.get(s_id) or {"cited_fields": [], "verified": True, "ungrounded_tokens": []}
             spec_match = next((s for s in sub_specs if s["agent_id"] == s_id), {})
+            owner_id = spec_match.get("parent_agent_id") or "lead_soc_agent"
             self.bus.send(
                 aid,
                 from_agent=s_id,
-                to_agent="lead_soc_agent",
+                to_agent=owner_id,
                 kind="sub_report_back",
                 subject=f"Sub-Agent Conclusion ({s_id})",
                 body=sub_conclusions[s_id],
@@ -513,7 +564,7 @@ class SOCOrchestrator:
             self.store.finish_agent(aid, s_id, output_summary=sub_conclusions[s_id])
             log_task(
                 phase="Phase 3 · Specialist Sub-Agent Execution",
-                delegated_by="lead_soc_agent",
+                delegated_by=owner_id,
                 assigned_to=s_id,
                 assigned_name=spec_match.get("agent_name", s_id),
                 tier_name="sub_agent",

@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from soc_agent.containment import request_crowdstrike_containment
 from soc_agent.crowdstrike_client import CrowdStrikeFalconClient
 from soc_agent.graph_builder import build_agent_graph, build_entity_graph
 from soc_agent.models import normalize_crowdstrike_alert, sample_crowdstrike_alerts
@@ -91,10 +92,19 @@ class _SOCHandler(BaseHTTPRequestHandler):
         if path == "/api/health":
             self._send_json(200, {
                 "ok": True,
-                "service": "autonomous-soc-agent",
+                "service": "defentra-soc-agent",
                 "webhooks": store.list_webhooks(),
                 "crowdstrike": self.server.falcon.public_status(),
+                "harness": self.server.orchestrator.harness.status(),
             })
+            return
+
+        if path == "/api/harness/status":
+            self._send_json(200, self.server.orchestrator.harness.status())
+            return
+
+        if path == "/api/evolution/status":
+            self._send_json(200, self.server.orchestrator.evolution.status())
             return
 
         if path == "/api/crowdstrike/status":
@@ -277,7 +287,54 @@ class _SOCHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "crowdstrike": st})
             return
 
+        if path == "/api/evolution/rollback":
+            rid = str(body.get("rule_id") or "") if isinstance(body, dict) else ""
+            reason = str(body.get("reason") or "") if isinstance(body, dict) else ""
+            rolled = orch.evolution.rollback_rule(rid, reason=reason)
+            self._send_json(200 if rolled else 404, {"ok": bool(rolled), "rule": rolled})
+            return
+
         segs = [s for s in path.split("/") if s]
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "alerts" and segs[3] == "feedback":
+            aid = segs[2]
+            detail = store.get_alert(aid)
+            if not detail:
+                self._send_json(404, {"error": "alert not found"})
+                return
+            verdict = str(body.get("verified_verdict") or detail.get("verdict") or "True Positive") if isinstance(body, dict) else "True Positive"
+            solution = str(body.get("effective_solution") or "") if isinstance(body, dict) else ""
+            analyst = str(body.get("analyst") or "soc-analyst") if isinstance(body, dict) else "soc-analyst"
+            note = str(body.get("note") or "") if isinstance(body, dict) else ""
+            res = orch.evolution.record_outcome(
+                alert_detail=detail,
+                verified_verdict=verdict,
+                effective_solution=solution,
+                analyst=analyst,
+                note=note,
+            )
+            self._send_json(200, res)
+            return
+
+        if len(segs) == 4 and segs[0] == "api" and segs[1] == "alerts" and segs[3] == "contain":
+            aid = segs[2]
+            action_name = str(body.get("action") or "contain") if isinstance(body, dict) else "contain"
+            note = str(body.get("note") or "") if isinstance(body, dict) else ""
+            try:
+                res = request_crowdstrike_containment(
+                    alert_id=aid,
+                    store=store,
+                    orchestrator=orch,
+                    falcon=self.server.falcon,
+                    action=action_name,
+                    note=note,
+                )
+                self._send_json(200, res)
+            except KeyError:
+                self._send_json(404, {"error": "alert not found"})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            return
+
         if len(segs) == 4 and segs[0] == "api" and segs[1] == "alerts" and segs[3] == "remediate":
             aid = segs[2]
             action_id = str(body.get("action_id") or "") if isinstance(body, dict) else ""

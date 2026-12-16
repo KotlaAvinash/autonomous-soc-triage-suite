@@ -82,6 +82,13 @@ def test_crowdstrike_dynamic_triage_segregation_fp_validation_and_reports(tmp_pa
     eg = build_entity_graph(r_crit)
     assert ag["summary"]["total_agents"] == len(r_crit["agents"])
     assert ag["summary"]["sub_agents_deployed"] == r_crit["deployment_plan"]["sub_agent_count"]
+    # Verify proper domain sub-agent mapping across all 3 Core SOC Leads
+    node_parents = {n["id"]: n["parent_id"] for n in ag["nodes"]}
+    assert node_parents["sub_payload_decoder"] == "lead_soc_agent"
+    assert node_parents["sub_process_tree"] == "lead_soc_agent"
+    assert node_parents["sub_threat_intel"] == "triage_lead"
+    assert node_parents["sub_identity_impact"] == "fp_lead"
+    assert node_parents["sub_priv_esc"] == "fp_lead"
     assert ag["summary"]["all_citations_verified"] is True
     assert any(n["cited_fields"] for n in ag["nodes"])
     assert all(n["citation_verified"] is True for n in ag["nodes"])
@@ -117,3 +124,102 @@ def test_citation_guard_rejects_hallucinated_iocs() -> None:
     assert bad["verified"] is False
     assert "ip:9.9.9.9" in bad["ungrounded_tokens"]
     assert f"sha256:{fake_sha}" in bad["ungrounded_tokens"]
+
+
+def test_endpoint_containment_and_lift_api(tmp_path: Path) -> None:
+    import json
+    import threading
+    import urllib.request
+    from soc_agent.server import start_server
+
+    srv = start_server(tmp_path / "data", Path(__file__).resolve().parents[1] / "web", port=0)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        crit = normalize_crowdstrike_alert(sample_crowdstrike_alerts()[0])
+        srv.orchestrator.run_sync(crit)
+        aid = crit.alert_id
+
+        # Trigger endpoint containment on confirmed malicious alert
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/alerts/{aid}/contain",
+            data=json.dumps({"action": "contain", "note": "Isolate compromised host"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        assert body["ok"] is True and body["contained"] is True
+
+        # Lift containment
+        req2 = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/alerts/{aid}/contain",
+            data=json.dumps({"action": "lift_containment", "note": "Cleared after IR"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req2, timeout=5) as resp2:
+            body2 = json.loads(resp2.read().decode("utf-8"))
+        assert body2["ok"] is True and body2["contained"] is False
+        assert body2["agent"] == "cs_containment_agent"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_anti_exhaustion_harness_dedup_budget_and_circuit_breaker() -> None:
+    from soc_agent.harness import AgentExecutionHarness
+
+    h = AgentExecutionHarness(dedup_window_s=600, max_llm_calls_per_hour=2, circuit_failure_threshold=2, circuit_cooldown_s=60)
+
+    # 1. Alert-storm deduplication saves redundant runs
+    d1 = h.check_deduplicate(hostname="FIN-01", title="LSASS Dump", process_name="powershell.exe", alert_id="A1")
+    d2 = h.check_deduplicate(hostname="FIN-01", title="LSASS Dump", process_name="powershell.exe", alert_id="A2")
+    assert d1["deduplicated"] is False
+    assert d2["deduplicated"] is True and d2["existing_alert_id"] == "A1" and d2["occurrences"] == 2
+
+    # 2. Hourly AI budget cap prevents exhaustion and falls back to deterministic mode
+    assert h.can_use_external_ai()[0] is True
+    assert h.can_use_external_ai()[0] is True
+    ok3, reason3 = h.can_use_external_ai()
+    assert ok3 is False and "budget" in reason3
+
+    # 3. Circuit breaker opens after consecutive upstream failures
+    assert h.record_upstream_failure() == "CLOSED"
+    assert h.record_upstream_failure() == "OPEN"
+    assert h.circuit_state() == "OPEN"
+    h.record_upstream_success()
+    assert h.circuit_state() == "CLOSED"
+
+
+def test_self_evolving_soc_engine_learns_and_enforces_critical_safety_lock(tmp_path: Path) -> None:
+    from soc_agent.evolution import SelfEvolvingSOCEngine
+
+    evo = SelfEvolvingSOCEngine(tmp_path / "data", min_confirmations=2)
+    samples = sample_crowdstrike_alerts()
+    fp_alert = normalize_crowdstrike_alert(samples[2])
+    crit_alert = normalize_crowdstrike_alert(samples[0])
+
+    fp_detail = {"alert_id": "A-FP-1", "title": fp_alert.title, "tactic": fp_alert.tactic, "technique_id": fp_alert.technique_id, "normalized": fp_alert.to_dict()}
+    r1 = evo.record_outcome(alert_detail=fp_detail, verified_verdict="False Positive", effective_solution="Auto-close SCCM patch")
+    assert r1["promoted_rule"] is None  # Needs 2 confirmations
+    r2 = evo.record_outcome(alert_detail={**fp_detail, "alert_id": "A-FP-2"}, verified_verdict="False Positive", effective_solution="Auto-close SCCM patch")
+    assert r2["promoted_rule"] is not None
+    rule_id = r2["promoted_rule"]["rule_id"]
+    assert r2["promoted_rule"]["kind"] == "learned_benign_baseline"
+
+    # Matching future alert picks up the learned rule
+    matches = evo.match_learned_patterns(fp_alert)
+    assert len(matches) == 1 and matches[0]["rule_id"] == rule_id
+
+    # Critical Safety Lock: attempting to teach a False Positive on LSASS/Mimikatz is blocked!
+    crit_detail = {"alert_id": "A-CRIT-1", "title": crit_alert.title, "tactic": crit_alert.tactic, "technique_id": crit_alert.technique_id, "normalized": crit_alert.to_dict()}
+    rc = evo.record_outcome(alert_detail=crit_detail, verified_verdict="False Positive", effective_solution="Bad suppression")
+    assert rc["critical_safety_blocked"] is True
+    assert rc["promoted_rule"] is None
+
+    # 1-click rollback cleanly disables the learned rule
+    rolled = evo.rollback_rule(rule_id, reason="Test rollback")
+    assert rolled is not None and rolled["active"] is False
+    assert evo.match_learned_patterns(fp_alert) == []

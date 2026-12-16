@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Autonomous Agentic SOC — CrowdStrike Falcon</title>
+<title>Defentra — CrowdStrike Falcon Agentic SOC</title>
 <style>
   :root {
     --bg: #040812;
@@ -519,10 +519,10 @@
 
 <header>
   <div class="brand">
-    <div class="brand-mark">SOC</div>
+    <div class="brand-mark">DEF</div>
     <div>
-      <h1>Autonomous Agentic SOC</h1>
-      <div class="sub">CrowdStrike Falcon • Multi-Agent Segregation • Zero-Hallucination</div>
+      <h1>Defentra</h1>
+      <div class="sub">CrowdStrike Falcon • Multi-Agent Segregation</div>
     </div>
   </div>
 
@@ -531,6 +531,7 @@
     <span class="kpi-chip"><span class="dot dot-yellow"></span><span id="kpiL3">0</span> L3 / P1</span>
     <span class="kpi-chip"><span class="dot dot-blue"></span><span id="kpiL2">0</span> L2</span>
     <span class="kpi-chip"><span class="dot dot-green"></span><span id="kpiL1">0</span> L1 / FP</span>
+    <span class="kpi-chip" id="kpiHarness" title="Anti-Exhaustion AI Harness"><span class="dot dot-green"></span>Harness: OK</span>
   </div>
 
   <div class="actions">
@@ -624,7 +625,7 @@
           <div class="canvas-hint" id="canvasHint">
             <strong>RADIAL AGENT TOPOLOGY</strong> · CENTER: SUPERVISOR · INNER RING: CORE SOC TEAM · OUTER RING: CATEGORY SUB-AGENTS
           </div>
-          <svg id="graphSvg" viewBox="0 0 840 520"></svg>
+          <svg id="graphSvg" viewBox="0 0 1040 640"></svg>
           <div class="hier-view" id="hierView"></div>
         </div>
 
@@ -796,8 +797,15 @@ function msgClass(kind) {
 }
 
 async function loadAlerts() {
-  const res = await fetch("/api/alerts");
+  const [res, hRes] = await Promise.all([fetch("/api/alerts"), fetch("/api/harness/status")]);
   const data = await res.json();
+  if (hRes.ok) {
+    const h = await hRes.json();
+    const el = document.getElementById("kpiHarness");
+    if (el) {
+      el.innerHTML = `<span class="dot ${h.healthy ? "dot-green" : "dot-yellow"}"></span>Harness: ${esc(h.circuit_state)} · Deduped ${esc(h.deduped_alerts_saved || 0)}`;
+    }
+  }
   state.alerts = data.alerts || [];
   updateTopKpis();
   renderQueue();
@@ -886,17 +894,30 @@ function renderBanner() {
   const a = state.alertDetail;
   if (!a) return;
   const gSum = (state.agentGraph && state.agentGraph.summary) || {};
+  const rems = a.remediation_actions || [];
+  const containRec = rems.find(r => r.action_id === "cs_contain_host");
+  const isContained = containRec && containRec.status === "executed";
+  const isMalicious = a.verdict === "True Positive";
+
   document.getElementById("bannerTitle").textContent = a.title || a.alert_id;
   document.getElementById("bannerMeta").innerHTML = `
     <span class="badge ${tierBadgeClass(a.tier)}">${esc(a.tier)} / ${esc(a.priority)}</span>
     <span class="badge ${verdictBadgeClass(a.verdict)}">${esc(a.verdict)} (${Math.round((a.confidence || 0) * 100)}%)</span>
-    <span class="badge b-green">${gSum.all_citations_verified !== false ? "Zero-Hallucination Verified" : "Citation Warning"}</span>
+    <span class="badge b-green">${gSum.all_citations_verified !== false ? "Evidence Verified" : "Citation Warning"}</span>
+    ${isContained ? `<span class="badge b-green">ENDPOINT CONTAINED</span>` : ""}
     <span>Host: <code>${esc(a.hostname)}</code></span>
     <span>User: <code>${esc(a.username)}</code></span>
     <span>MITRE: <code>${esc(a.technique_id || a.tactic || "N/A")}</code></span>
   `;
   const aid = encodeURIComponent(a.alert_id);
+  const containBtn = isMalicious
+    ? (isContained
+        ? `<button class="btn btn-sm btn-green" onclick="toggleContainment('${esc(a.alert_id)}', 'lift_containment')">Ask CrowdStrike Agent: Lift Containment (${esc(a.hostname)})</button>`
+        : `<button class="btn btn-sm btn-yellow" onclick="toggleContainment('${esc(a.alert_id)}', 'contain')">Ask CrowdStrike Agent: Contain (${esc(a.hostname)})</button>`)
+    : "";
+
   document.getElementById("bannerReports").innerHTML = `
+    ${containBtn}
     <a class="btn btn-sm btn-primary" href="/api/alerts/${aid}/report?fmt=docx" target="_blank">Word (.docx)</a>
     <a class="btn btn-sm btn-green" href="/api/alerts/${aid}/report?fmt=pdf" target="_blank">PDF (.pdf)</a>
     <a class="btn btn-sm" href="/api/alerts/${aid}/report?fmt=md" target="_blank">Markdown (.md)</a>
@@ -927,7 +948,7 @@ function renderGraphKpis() {
 function computeRadialLayout() {
   const g = state.agentGraph;
   if (!g) return;
-  const cx = 420, cy = 265;
+  const cx = 520, cy = 320;
   const nodes = g.nodes || [];
   const coreNodes = nodes.filter(n => n.tier === "core_team");
   const subNodes = nodes.filter(n => n.tier === "sub_agent");
@@ -939,32 +960,42 @@ function computeRadialLayout() {
     }
   });
 
-  // Inner ring for Core SOC Team (Lead SOC Agent on the right so sub-agents fan cleanly)
+  // Inner ring: evenly space the 3 Core SOC Team Leads at 120° around the Supervisor
   const coreAngles = {
-    lead_soc_agent: -0.15,
-    triage_lead: -2.25,
-    fp_lead: 2.25,
+    lead_soc_agent: 0.0,         // Right (0°)
+    triage_lead: -2.18,          // Top-Left (-125°)
+    fp_lead: 2.18,               // Bottom-Left (+125°)
   };
   coreNodes.forEach((n, idx) => {
     if (state.nodePositions[n.id]) return;
-    const ang = coreAngles[n.id] !== undefined ? coreAngles[n.id] : ((idx / Math.max(coreNodes.length, 1)) * Math.PI * 2 - Math.PI / 2);
+    const ang = coreAngles[n.id] !== undefined ? coreAngles[n.id] : ((idx / Math.max(coreNodes.length, 1)) * Math.PI * 2);
     state.nodePositions[n.id] = {
-      x: cx + Math.cos(ang) * 145,
-      y: cy + Math.sin(ang) * 125,
+      x: cx + Math.cos(ang) * 180,
+      y: cy + Math.sin(ang) * 150,
     };
   });
 
-  // Outer ring for dynamically deployed Sub-Agents fanning around Lead SOC Agent
-  const leadPos = state.nodePositions["lead_soc_agent"] || { x: cx + 140, y: cy };
-  const spread = Math.min(Math.PI * 1.15, Math.max(0.75, subNodes.length * 0.44));
-  subNodes.forEach((n, idx) => {
-    if (state.nodePositions[n.id]) return;
-    const ratio = subNodes.length === 1 ? 0 : (idx / (subNodes.length - 1)) - 0.5;
-    const ang = -0.15 + ratio * spread;
-    state.nodePositions[n.id] = {
-      x: Math.min(770, Math.max(70, leadPos.x + Math.cos(ang) * 195)),
-      y: Math.min(470, Math.max(60, leadPos.y + Math.sin(ang) * 175)),
-    };
+  // Outer ring: group Sub-Agents by their OWN parent Core Lead with generous angular separation (zero label overlap!)
+  const subsByParent = {};
+  subNodes.forEach(n => {
+    const pid = n.parent_id || "lead_soc_agent";
+    (subsByParent[pid] = subsByParent[pid] || []).push(n);
+  });
+
+  Object.entries(subsByParent).forEach(([pid, group]) => {
+    const pPos = state.nodePositions[pid] || { x: cx + 180, y: cy };
+    const baseAngle = Math.atan2(pPos.y - cy, pPos.x - cx);
+    const step = group.length <= 2 ? 0.92 : 0.72;
+    const dist = group.length <= 2 ? 175 : 195;
+    group.forEach((n, idx) => {
+      if (state.nodePositions[n.id]) return;
+      const offset = (idx - (group.length - 1) / 2) * step;
+      const ang = baseAngle + offset;
+      state.nodePositions[n.id] = {
+        x: Math.min(955, Math.max(85, pPos.x + Math.cos(ang) * dist)),
+        y: Math.min(575, Math.max(65, pPos.y + Math.sin(ang) * dist)),
+      };
+    });
   });
 }
 
@@ -1076,14 +1107,37 @@ function renderAgentRadialSvg() {
       <filter id="glow-blue"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#38bdf8" flood-opacity="0.45"/></filter>
       <filter id="glow-green"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#34d399" flood-opacity="0.45"/></filter>
     </defs>
-    <g id="viewport" transform="translate(${state.panX + 420 * (1 - state.zoom)}, ${state.panY + 260 * (1 - state.zoom)}) scale(${state.zoom})">
-      <circle cx="420" cy="265" r="145" fill="none" stroke="rgba(56,189,248,0.12)" stroke-dasharray="4 6" />
-      <circle cx="420" cy="265" r="260" fill="none" stroke="rgba(52,211,153,0.08)" stroke-dasharray="3 7" />
+    <g id="viewport" transform="translate(${state.panX + 520 * (1 - state.zoom)}, ${state.panY + 320 * (1 - state.zoom)}) scale(${state.zoom})">
+      <circle cx="520" cy="320" r="172" fill="none" stroke="rgba(56,189,248,0.12)" stroke-dasharray="4 6" />
+      <circle cx="520" cy="320" r="345" fill="none" stroke="rgba(52,211,153,0.08)" stroke-dasharray="3 7" />
   `;
 
-  // Draw Edges
+  // 1. Draw crisp SOLID Neon Blue structural launch lines (Parent -> Launched Child) so hierarchy is unmistakable
+  nodes.forEach(n => {
+    if (!n.parent_id) return;
+    const p1 = state.nodePositions[n.parent_id];
+    const p2 = state.nodePositions[n.id];
+    if (!p1 || !p2) return;
+    const dimmed = focused && !(n.parent_id === focused || n.id === focused);
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const rStart = n.parent_id === "soc_supervisor" ? 35 : 25;
+    const rEnd = n.tier === "core_team" ? 27 : 22;
+    const sx = p1.x + (dx / dist) * rStart;
+    const sy = p1.y + (dy / dist) * rStart;
+    const ex = p2.x - (dx / dist) * rEnd;
+    const ey = p2.y - (dy / dist) * rEnd;
+    html += `
+      <line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}"
+        stroke="#38bdf8" stroke-width="${dimmed ? 1.1 : 2.3}"
+        stroke-opacity="${dimmed ? 0.14 : 0.85}" marker-end="url(#arr-blue)" />
+    `;
+  });
+
+  // 2. Draw Communication, Peer Debate & Report-Back Curved Flow Edges
   Object.values(pairGroups).forEach(group => {
     const e = group[group.length - 1];
+    if (e.kind === "sub_deploy") return; // already shown by crisp solid launch arrow above
     const p1 = state.nodePositions[e.from];
     const p2 = state.nodePositions[e.to];
     if (!p1 || !p2) return;
@@ -1099,15 +1153,15 @@ function renderAgentRadialSvg() {
     const sy = p1.y + (dy / dist) * rStart;
     const ex = p2.x - (dx / dist) * rEnd;
     const ey = p2.y - (dy / dist) * rEnd;
-    const curve = 26;
+    const curve = 28;
     const mx = (sx + ex) / 2 - (dy / dist) * curve;
     const my = (sy + ey) / 2 + (dx / dist) * curve;
 
     html += `
       <path d="M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}"
         class="${dimmed ? "" : "edge-flow"}"
-        fill="none" stroke="${col}" stroke-width="${dimmed ? 1.2 : 2.1}"
-        stroke-opacity="${dimmed ? 0.14 : 0.85}" marker-end="${arr}" />
+        fill="none" stroke="${col}" stroke-width="${dimmed ? 1.1 : 1.8}"
+        stroke-opacity="${dimmed ? 0.12 : 0.78}" marker-end="${arr}" />
     `;
     if (state.showEdgeLabels && !dimmed) {
       const lbl = e.label.length > 26 ? e.label.slice(0, 25) + "…" : e.label;
@@ -1183,10 +1237,10 @@ function attachSvgInteractions() {
   svg.onmousemove = (ev) => {
     if (!draggingId) return;
     const rect = svg.getBoundingClientRect();
-    const vx = ((ev.clientX - rect.left) / rect.width) * 840;
-    const vy = ((ev.clientY - rect.top) / rect.height) * 520;
-    const x = (vx - state.panX - 420 * (1 - state.zoom)) / state.zoom;
-    const y = (vy - state.panY - 260 * (1 - state.zoom)) / state.zoom;
+    const vx = ((ev.clientX - rect.left) / rect.width) * 1040;
+    const vy = ((ev.clientY - rect.top) / rect.height) * 640;
+    const x = (vx - state.panX - 520 * (1 - state.zoom)) / state.zoom;
+    const y = (vy - state.panY - 320 * (1 - state.zoom)) / state.zoom;
     state.nodePositions[draggingId] = { x, y };
     renderAgentRadialSvg();
   };
@@ -1218,7 +1272,7 @@ function renderHierarchyView() {
                 <span class="badge ${n.citation_verified ? "b-green" : "b-yellow"}">${n.citation_verified ? "VERIFIED" : "CHECK"}</span>
               </div>
               <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:6px;">${esc((n.output_summary || n.task_brief || "").slice(0, 120))}</div>
-              <div style="font-size:10.5px;color:var(--blue);">Sent: ${n.messages_sent} · Recv: ${n.messages_received} · Citations: ${(n.cited_fields || []).length}</div>
+              <div style="font-size:10.5px;color:var(--blue);">${n.parent_id ? `Reports to: <strong>${esc(agentMeta(n.parent_id).name)}</strong> · ` : ""}Sent: ${n.messages_sent} · Recv: ${n.messages_received} · Citations: ${(n.cited_fields || []).length}</div>
             </div>
           `).join("")}
         </div>
@@ -1483,6 +1537,7 @@ const AGENT_DISPLAY = {
   sub_lateral_movement: { name: "Lateral Movement Hunter", tag: "LAT", av: "av-green" },
   sub_priv_esc: { name: "Privilege Escalation Auditor", tag: "PRIV", av: "av-green" },
   sub_containment_readiness: { name: "Containment Readiness", tag: "CONT", av: "av-green" },
+  cs_containment_agent: { name: "CrowdStrike Containment Agent", tag: "CS", av: "av-yellow" },
 };
 
 function agentMeta(id) {
@@ -1599,6 +1654,19 @@ function renderConversationsFeed() {
 async function ingestSamples() {
   await fetch("/api/ingest/samples", { method: "POST" });
   setTimeout(loadAlerts, 350);
+}
+
+async function toggleContainment(alertId, action) {
+  const res = await fetch(`/api/alerts/${encodeURIComponent(alertId)}/contain`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, note: `Analyst triggered ${action} for malicious endpoint` }),
+  });
+  const data = await res.json();
+  selectAlert(alertId, true);
+  if (data && data.ok) {
+    console.log("Endpoint containment updated:", data);
+  }
 }
 
 async function executeRemediation(alertId, actionId) {

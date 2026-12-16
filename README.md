@@ -1,6 +1,19 @@
-# Autonomous SOC Triage & Escalation Suite
+# Defentra — Autonomous Multi-Agent SOC Architecture
 
-Unified private repository containing:
-- **`soc-agent/`**: Multi-agent CrowdStrike SOC platform with P1–P4 / L1–L3 guardrails, ransomware/cloud-IAM/exfiltration/lateral-movement detection, 600s sliding-window deduplication, and citation guard (`pytest`: 2/2 passing, 12-alert benchmark: 12/12).
-- **`soc-triage-agent/`**: ML + YARA + Sigma + Playbook RAG triage engine (`build_corpus.py`, `train_classifier.py`, `yara_scanner.py`, `playbook_rag.py`, FastAPI `/triage`).
-- **`soc-test-report/`**: Before (7/12) vs. After (12/12) 12-alert benchmark results, `test_alerts.json`, `pytest_results.txt`, and `comparison_report.md`.
+This repository contains **strictly the standalone Multi-Agent SOC Architecture** (`multi_agent/`):
+
+- **Dynamic Multi-Agent Team (`orchestrator.py`, `agents.py`, `comm_bus.py`)**: Non-fixed severity & trigger-driven scaling (3 to 11+ agents) with balanced per-lead domain sub-agent mapping (`Lead SOC Agent`, `Triage Categorization Lead`, `FP Validation Lead`).
+- **Evidence-Citation Guard (`citation_guard.py`)**: Deterministic field-level grounding against raw CrowdStrike telemetry.
+- **CrowdStrike Containment Agent (`containment.py`, `crowdstrike_client.py`)**: Agent-to-agent containment handshake (`contain` / `lift_containment`) via CrowdStrike Falcon API.
+- **Anti-Exhaustion AI Harness (`harness.py`)**: 600s alert-storm deduplication, hourly AI budget cap, circuit breaker, and bounded sub-agent cap.
+- **Self-Evolving SOC Engine (`evolution.py`)**: Closed-loop continuous learning with immutable 0% Critical FN safety lock and 1-click rollback.
+- **Interactive Dashboard & Executive Reports (`web/index.html`, `reports.py`, `server.py`)**: Radial `Node Graph`, `Hierarchy View`, `Entity Graph` with animated data-flow arrows, 5-Act human-readable dialogue, and Word/PDF/MD report export.
+
+## Quick Start
+
+```powershell
+cd multi_agent
+python -m venv .venv
+.\.venv\Scripts\pip install -e .
+.\.venv\Scripts\soc-agent serve --port 8800
+```
