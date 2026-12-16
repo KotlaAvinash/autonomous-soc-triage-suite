@@ -1,0 +1,11 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Avinash\Documents\Soc_agent\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Avinash\Documents\Soc_agent
+configfile: pyproject.toml
+collecting ... collected 2 items
+
+tests/test_soc_platform.py::test_crowdstrike_dynamic_triage_segregation_fp_validation_and_reports PASSED [ 50%]
+tests/test_soc_platform.py::test_citation_guard_rejects_hallucinated_iocs PASSED [100%]
+
+============================== 2 passed in 2.53s ==============================

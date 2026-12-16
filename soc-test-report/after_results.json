@@ -1,0 +1,246 @@
+[
+  {
+    "id": "ALT-01-RANSOM",
+    "expected_tier": "L3",
+    "expected_priority": "P1",
+    "actual_tier": "L3",
+    "actual_priority": "P1",
+    "actual_severity": "critical",
+    "actual_verdict": "True Positive",
+    "category": "ransomware_impact",
+    "agent_count": 6,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user",
+      "l3_escalate_ir"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-02-LSASS",
+    "expected_tier": "L3",
+    "expected_priority": "P1",
+    "actual_tier": "L3",
+    "actual_priority": "P1",
+    "actual_severity": "critical",
+    "actual_verdict": "True Positive",
+    "category": "credential_access",
+    "agent_count": 9,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user",
+      "l3_escalate_ir"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-03-EXFIL",
+    "expected_tier": "L3",
+    "expected_priority": "P1",
+    "actual_tier": "L3",
+    "actual_priority": "P1",
+    "actual_severity": "critical",
+    "actual_verdict": "True Positive",
+    "category": "data_exfiltration",
+    "agent_count": 6,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user",
+      "ioc_blocklist",
+      "l3_escalate_ir"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-04-C2",
+    "expected_tier": "L3",
+    "expected_priority": "P1",
+    "actual_tier": "L3",
+    "actual_priority": "P1",
+    "actual_severity": "critical",
+    "actual_verdict": "True Positive",
+    "category": "suspicious_execution",
+    "agent_count": 10,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user",
+      "ioc_blocklist",
+      "l3_escalate_ir"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-05-CLOUD-IAM",
+    "expected_tier": "L2",
+    "expected_priority": "P2",
+    "actual_tier": "L2",
+    "actual_priority": "P2",
+    "actual_severity": "high",
+    "actual_verdict": "True Positive",
+    "category": "cloud_iam",
+    "agent_count": 5,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-06-PHISH",
+    "expected_tier": "L2",
+    "expected_priority": "P2",
+    "actual_tier": "L2",
+    "actual_priority": "P2",
+    "actual_severity": "high",
+    "actual_verdict": "True Positive",
+    "category": "suspicious_execution",
+    "agent_count": 6,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-07-SCHTASKS",
+    "expected_tier": "L2",
+    "expected_priority": "P2",
+    "actual_tier": "L2",
+    "actual_priority": "P2",
+    "actual_severity": "high",
+    "actual_verdict": "True Positive",
+    "category": "persistence_c2",
+    "agent_count": 7,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-08-LATERAL",
+    "expected_tier": "L2",
+    "expected_priority": "P2",
+    "actual_tier": "L2",
+    "actual_priority": "P2",
+    "actual_severity": "high",
+    "actual_verdict": "True Positive",
+    "category": "lateral_movement",
+    "agent_count": 5,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-09-BRUTE",
+    "expected_tier": "L2",
+    "expected_priority": "P3",
+    "actual_tier": "L2",
+    "actual_priority": "P3",
+    "actual_severity": "medium",
+    "actual_verdict": "True Positive",
+    "category": "credential_access",
+    "agent_count": 7,
+    "remediations": [
+      "cs_contain_host",
+      "cs_kill_process",
+      "iam_reset_user",
+      "ioc_blocklist"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-10-PORTSCAN",
+    "expected_tier": "L1",
+    "expected_priority": "P4",
+    "actual_tier": "L1",
+    "actual_priority": "P4",
+    "actual_severity": "low",
+    "actual_verdict": "Benign Positive",
+    "category": "suspicious_execution",
+    "agent_count": 5,
+    "remediations": [
+      "fp_close",
+      "fp_exclusion"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-11-BENIGN-SCCM",
+    "expected_tier": "L1",
+    "expected_priority": "P4",
+    "actual_tier": "L1",
+    "actual_priority": "P4",
+    "actual_severity": "low",
+    "actual_verdict": "False Positive",
+    "category": "benign_it_automation",
+    "agent_count": 3,
+    "remediations": [
+      "fp_close",
+      "fp_exclusion"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": false
+  },
+  {
+    "id": "ALT-11-BENIGN-SCCM-DUP",
+    "expected_tier": "L1",
+    "expected_priority": "P4",
+    "actual_tier": "L1",
+    "actual_priority": "P4",
+    "actual_severity": "low",
+    "actual_verdict": "False Positive",
+    "category": "benign_it_automation",
+    "agent_count": 3,
+    "remediations": [
+      "fp_close",
+      "fp_exclusion"
+    ],
+    "matched_playbooks": [],
+    "tier_match": true,
+    "priority_match": true,
+    "deduplicated": true
+  }
+]

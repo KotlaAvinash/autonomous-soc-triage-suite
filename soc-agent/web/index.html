@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Autonomous Agentic SOC — CrowdStrike Falcon</title>
+<style>
+  :root {
+    --bg: #040812;
+    --bg-grad-1: rgba(37, 99, 235, 0.14);
+    --bg-grad-2: rgba(16, 185, 129, 0.09);
+    --bg-grad-3: rgba(245, 158, 11, 0.07);
+    --glass: rgba(10, 17, 30, 0.72);
+    --glass-strong: rgba(13, 22, 38, 0.86);
+    --glass-hover: rgba(18, 30, 52, 0.88);
+    --border: rgba(56, 189, 248, 0.18);
+    --border-soft: rgba(148, 163, 184, 0.14);
+    --text: #e6eefb;
+    --muted: #8ca0bd;
+    --blue: #38bdf8;
+    --blue-deep: #2563eb;
+    --green: #34d399;
+    --green-deep: #10b981;
+    --yellow: #fbbf24;
+    --yellow-deep: #f59e0b;
+    --radius: 14px;
+    --font: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font);
+    color: var(--text);
+    background:
+      radial-gradient(900px 520px at 14% -5%, var(--bg-grad-1), transparent 60%),
+      radial-gradient(820px 520px at 88% 8%, var(--bg-grad-2), transparent 58%),
+      radial-gradient(640px 420px at 50% 105%, var(--bg-grad-3), transparent 60%),
+      var(--bg);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .glass {
+    background: var(--glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  /* Top Bar */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 20px;
+    background: rgba(5, 10, 20, 0.84);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center;
+    font-weight: 800; font-size: 13px; letter-spacing: 0.04em;
+    color: var(--blue);
+    background: rgba(37, 99, 235, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.22);
+  }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+  .brand .sub { font-size: 11px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+
+  .top-kpis { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .kpi-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+  }
+  .kpi-chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot-blue { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+  .dot-green { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot-yellow { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    font-family: inherit; font-size: 12px; font-weight: 600;
+    color: var(--text); cursor: pointer;
+    padding: 7px 12px; border-radius: 9px;
+    border: 1px solid var(--border);
+    background: rgba(15, 25, 44, 0.8);
+    transition: all 0.16s ease;
+    text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:hover, .btn:hover {
+    border-color: var(--blue);
+    background: rgba(37, 99, 235, 0.2);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.18);
+  }
+  .btn-primary {
+    background: rgba(37, 99, 235, 0.28);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #e0f2fe;
+  }
+  .btn-green {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.5);
+    color: #d1fae5;
+  }
+  .btn-yellow {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #fef3c7;
+  }
+  .btn-sm { padding: 5px 9px; font-size: 11px; border-radius: 7px; }
+
+  /* Main Layout */
+  .shell {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px 18px 24px;
+    max-width: 1780px;
+    margin: 0 auto;
+  }
+
+  /* Alert Queue Sidebar */
+  .queue-panel {
+    display: flex; flex-direction: column;
+    height: calc(100vh - 88px);
+    position: sticky; top: 72px;
+    overflow: hidden;
+  }
+  .panel-head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .panel-head h2 { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--blue); }
+  .filter-bar {
+    display: flex; gap: 5px; padding: 9px 12px;
+    border-bottom: 1px solid var(--border-soft);
+    flex-wrap: wrap;
+  }
+  .pill {
+    padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 600;
+    color: var(--muted); background: rgba(15, 23, 42, 0.6);
+    border: 1px solid var(--border-soft); cursor: pointer;
+  }
+  .pill.active {
+    color: var(--blue); border-color: rgba(56, 189, 248, 0.55);
+    background: rgba(37, 99, 235, 0.22);
+  }
+  .queue-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .alert-item {
+    padding: 11px 12px; border-radius: 11px; cursor: pointer;
+    background: rgba(11, 19, 34, 0.65);
+    border: 1px solid var(--border-soft);
+    transition: all 0.15s ease;
+  }
+  .alert-item:hover { background: var(--glass-hover); border-color: rgba(56, 189, 248, 0.4); }
+  .alert-item.selected {
+    background: rgba(23, 42, 74, 0.78);
+    border-color: var(--blue);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+  }
+  .alert-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+  .alert-id { font-family: var(--mono); font-size: 11px; color: var(--blue); }
+  .alert-title { font-size: 12.5px; font-weight: 600; line-height: 1.35; margin-bottom: 6px; }
+  .alert-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+
+  /* Badges */
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: 6px;
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em;
+    border: 1px solid transparent;
+  }
+  .b-blue { color: var(--blue); background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.35); }
+  .b-green { color: var(--green); background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.35); }
+  .b-yellow { color: var(--yellow); background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.42); }
+  .b-muted { color: var(--muted); background: rgba(148, 163, 184, 0.1); border-color: rgba(148, 163, 184, 0.25); }
+
+  /* Main Right Workspace */
+  .workspace { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .alert-banner {
+    padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .banner-left h2 { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .banner-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .banner-meta code { font-family: var(--mono); color: var(--text); font-size: 11.5px; }
+  .banner-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* Graph Card (Matching User Screenshot) */
+  .graph-card { padding: 14px 16px; }
+  .graph-head { margin-bottom: 10px; }
+  .graph-head h3 { font-size: 14.5px; font-weight: 700; margin-bottom: 3px; }
+  .graph-head p { font-size: 12px; color: var(--muted); }
+
+  .graph-toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .seg-group {
+    display: inline-flex; padding: 3px; border-radius: 9px;
+    background: rgba(8, 14, 26, 0.85);
+    border: 1px solid var(--border-soft);
+    gap: 2px;
+  }
+  .seg-btn {
+    border: 1px solid transparent; background: transparent;
+    color: var(--muted); padding: 5px 11px; border-radius: 7px; font-size: 11.5px;
+  }
+  .seg-btn.active {
+    color: var(--green); background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(52, 211, 153, 0.45);
+    box-shadow: none;
+  }
+  .seg-btn.active-blue {
+    color: var(--blue); background: rgba(37, 99, 235, 0.22);
+    border-color: rgba(56, 189, 248, 0.5);
+    box-shadow: none;
+  }
+
+  .kpi-strip {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: 9px;
+    background: rgba(7, 13, 24, 0.78);
+    border: 1px solid var(--border-soft);
+    font-size: 12px; font-weight: 600;
+    margin-bottom: 10px;
+  }
+  .kpi-strip .sep { color: rgba(148, 163, 184, 0.3); }
+  .c-blue { color: var(--blue); }
+  .c-green { color: var(--green); }
+  .c-yellow { color: var(--yellow); }
+
+  .legend-strip {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    font-size: 11.5px; color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+  .leg-line { width: 16px; height: 2.5px; border-radius: 2px; }
+
+  .graph-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .canvas-box {
+    position: relative;
+    min-height: 520px;
+    border-radius: 12px;
+    background:
+      radial-gradient(circle at 50% 50%, rgba(37, 99, 235, 0.1), transparent 62%),
+      rgba(5, 9, 18, 0.88);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .canvas-hint {
+    position: absolute; top: 10px; left: 12px; z-index: 5;
+    font-size: 10.5px; color: var(--muted); letter-spacing: 0.04em;
+    pointer-events: none;
+  }
+  .canvas-hint strong { color: var(--blue); }
+  #graphSvg { width: 100%; height: 520px; display: block; cursor: grab; }
+  #graphSvg:active { cursor: grabbing; }
+
+  /* Hierarchy View */
+  .hier-view {
+    display: none;
+    padding: 18px;
+    min-height: 520px;
+    max-height: 560px;
+    overflow-y: auto;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .hier-tier-label {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px;
+  }
+  .hier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .hier-card {
+    padding: 11px 12px; border-radius: 11px; cursor: pointer;
+    background: rgba(12, 20, 36, 0.86);
+    border: 1px solid var(--border-soft);
+    transition: all 0.15s ease;
+  }
+  .hier-card:hover, .hier-card.selected {
+    border-color: var(--blue);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.18);
+  }
+
+  /* Right Inspector Sidebar */
+  .inspector {
+    border-radius: 12px;
+    background: rgba(8, 14, 26, 0.88);
+    border: 1px solid var(--border);
+    padding: 14px;
+    display: flex; flex-direction: column; gap: 12px;
+    max-height: 560px;
+    overflow-y: auto;
+  }
+  .insp-eyebrow {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--blue);
+  }
+  .insp-title { font-size: 16px; font-weight: 700; margin-top: 2px; }
+  .insp-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-family: var(--mono); }
+  .insp-box {
+    padding: 11px 12px; border-radius: 10px;
+    background: rgba(13, 23, 40, 0.78);
+    border: 1px solid var(--border-soft);
+  }
+  .insp-box h4 {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--green); margin-bottom: 6px;
+  }
+  .insp-box p { font-size: 12px; line-height: 1.5; color: var(--text); }
+  .field-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .field-pill {
+    font-family: var(--mono); font-size: 10.5px;
+    padding: 2px 7px; border-radius: 6px;
+    color: var(--green); background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+  }
+  .sub-list { display: flex; flex-direction: column; gap: 7px; }
+  .sub-card {
+    padding: 9px 10px; border-radius: 9px; cursor: pointer;
+    background: rgba(11, 20, 36, 0.75);
+    border: 1px solid var(--border-soft);
+    transition: all 0.14s ease;
+  }
+  .sub-card:hover { border-color: var(--blue); background: rgba(23, 42, 74, 0.55); }
+  .sub-card-name { font-size: 12px; font-weight: 700; color: var(--text); margin-bottom: 3px; }
+  .sub-card-desc { font-size: 11px; color: var(--muted); line-height: 1.4; }
+  .msg-row {
+    padding: 8px 10px; border-radius: 8px;
+    background: rgba(10, 18, 32, 0.8);
+    border-left: 3px solid var(--blue);
+    margin-bottom: 6px;
+  }
+  .msg-row.kind-green { border-left-color: var(--green); }
+  .msg-row.kind-yellow { border-left-color: var(--yellow); }
+  .msg-row-head { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
+  .msg-row-subj { font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
+  .msg-row-body { font-size: 11px; color: #cbd5e1; line-height: 1.45; }
+
+  /* Tabbed Audit & Decision Log Section */
+  .tabs-card { padding: 14px 16px; }
+  .tabs-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 10px; margin-bottom: 12px;
+  }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .path-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 9px; margin-bottom: 14px; }
+  .path-step {
+    padding: 10px 12px; border-radius: 10px;
+    background: rgba(9, 17, 32, 0.78);
+    border: 1px solid var(--border-soft);
+    border-top: 2px solid var(--blue);
+  }
+  .path-step.final { border-top-color: var(--green); }
+  .path-step-num { font-size: 10px; font-weight: 800; color: var(--blue); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+  .path-step.final .path-step-num { color: var(--green); }
+  .path-step-title { font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+  .path-step-body { font-size: 11.2px; color: #cbd5e1; line-height: 1.45; }
+
+  .log-table-wrap { overflow-x: auto; }
+  .dialogue-stage {
+    font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--blue); margin: 14px 0 8px; padding-bottom: 4px;
+    border-bottom: 1px dashed rgba(56, 189, 248, 0.25);
+  }
+  .dlg-row { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+  .dlg-avatar {
+    flex: 0 0 38px; height: 38px; border-radius: 10px;
+    display: grid; place-items: center; font-size: 10.5px; font-weight: 800;
+    background: rgba(37, 99, 235, 0.22); color: var(--blue);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  .dlg-avatar.av-green { background: rgba(16, 185, 129, 0.18); color: var(--green); border-color: rgba(52, 211, 153, 0.45); }
+  .dlg-avatar.av-yellow { background: rgba(245, 158, 11, 0.16); color: var(--yellow); border-color: rgba(251, 191, 36, 0.45); }
+  .dlg-bubble {
+    flex: 1; padding: 10px 13px; border-radius: 12px;
+    background: rgba(10, 18, 34, 0.84);
+    border: 1px solid var(--border-soft);
+    border-left: 3px solid var(--blue);
+  }
+  .dlg-bubble.kind-green { border-left-color: var(--green); }
+  .dlg-bubble.kind-yellow { border-left-color: var(--yellow); }
+  .dlg-speaker {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    margin-bottom: 5px; font-size: 12px;
+  }
+  .dlg-speaker strong { color: var(--text); }
+  .dlg-speaker .to-who { color: var(--muted); font-size: 11.5px; }
+  .dlg-text { font-size: 12.5px; line-height: 1.55; color: #dbe7f8; }
+  .dlg-text code {
+    font-family: var(--mono); font-size: 11.5px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(56, 189, 248, 0.12); color: #bae6fd;
+  }
+  .dlg-verdict-box {
+    margin-top: 14px; padding: 13px 15px; border-radius: 12px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.45);
+  }
+  .dlg-outcome {
+    margin: 6px 0 8px 48px; padding: 9px 12px; border-radius: 10px;
+    background: rgba(16, 185, 129, 0.10);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    font-size: 12px; line-height: 1.48; color: #d1fae5;
+  }
+  .dlg-outcome strong { color: var(--green); text-transform: uppercase; font-size: 10.5px; letter-spacing: 0.06em; margin-right: 6px; }
+  .flow-arrow-v {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 4px 0; color: var(--blue); font-size: 11px; font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .flow-arrow-v span.arr-glyph {
+    display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+    background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.45);
+    color: var(--blue); font-size: 13px;
+  }
+  .flow-arrow-v.green { color: var(--green); }
+  .flow-arrow-v.green span.arr-glyph {
+    background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.45); color: var(--green);
+  }
+  .dlg-flow-step {
+    margin: 2px 0 6px 14px; font-size: 11px; color: var(--muted);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .dlg-flow-step .arr { color: var(--blue); font-weight: 800; font-size: 13px; }
+  @keyframes flowDash {
+    to { stroke-dashoffset: -28; }
+  }
+  .edge-flow {
+    stroke-dasharray: 8 6;
+    animation: flowDash 1.4s linear infinite;
+  }
+  table.log-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  table.log-table th {
+    text-align: left; padding: 8px 10px; color: var(--blue);
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+  }
+  table.log-table td {
+    padding: 9px 10px; vertical-align: top;
+    border-bottom: 1px solid var(--border-soft);
+    line-height: 1.45;
+  }
+  table.log-table tr:hover td { background: rgba(18, 30, 52, 0.45); }
+
+  /* Bottom 2-Column Proof & Remediation Strip */
+  .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .section-card { padding: 14px 16px; }
+  .section-card h3 {
+    font-size: 12.5px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--blue); margin-bottom: 10px;
+  }
+  .proof-text { font-size: 12.5px; line-height: 1.55; color: var(--text); margin-bottom: 10px; }
+  .rem-list { display: flex; flex-direction: column; gap: 8px; }
+  .rem-item {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+    padding: 10px 12px; border-radius: 10px;
+    background: rgba(10, 18, 32, 0.72);
+    border: 1px solid var(--border-soft);
+  }
+  .rem-title { font-size: 12.5px; font-weight: 700; margin-bottom: 3px; }
+  .rem-steps { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.4; }
+
+  /* Modals */
+  .modal-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 60;
+    background: rgba(2, 6, 14, 0.76); backdrop-filter: blur(8px);
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal { width: 100%; max-width: 560px; padding: 18px 20px; }
+  .modal h3 { font-size: 15px; font-weight: 700; margin-bottom: 8px; color: var(--blue); }
+  .modal label { display: block; font-size: 11.5px; color: var(--muted); margin: 9px 0 4px; }
+  .modal input, .modal select, .modal textarea {
+    width: 100%; padding: 8px 10px; border-radius: 8px;
+    background: rgba(7, 13, 24, 0.9); color: var(--text);
+    border: 1px solid var(--border); font-family: var(--mono); font-size: 12px;
+  }
+  .modal textarea { min-height: 180px; resize: vertical; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+  @media (max-width: 1180px) {
+    .shell { grid-template-columns: 1fr; }
+    .queue-panel { height: auto; max-height: 280px; position: static; }
+    .graph-split { grid-template-columns: 1fr; }
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark">SOC</div>
+    <div>
+      <h1>Autonomous Agentic SOC</h1>
+      <div class="sub">CrowdStrike Falcon • Multi-Agent Segregation • Zero-Hallucination</div>
+    </div>
+  </div>
+
+  <div class="top-kpis" id="topKpis">
+    <span class="kpi-chip"><span class="dot dot-blue"></span><span id="kpiTotal">0</span> Alerts</span>
+    <span class="kpi-chip"><span class="dot dot-yellow"></span><span id="kpiL3">0</span> L3 / P1</span>
+    <span class="kpi-chip"><span class="dot dot-blue"></span><span id="kpiL2">0</span> L2</span>
+    <span class="kpi-chip"><span class="dot dot-green"></span><span id="kpiL1">0</span> L1 / FP</span>
+  </div>
+
+  <div class="actions">
+    <button class="btn-primary" onclick="ingestSamples()">Ingest 3 CrowdStrike Samples</button>
+    <button onclick="openModal('jsonModal')">Ingest JSON</button>
+    <button class="btn-yellow" onclick="openFalconModal()">Falcon API</button>
+    <button onclick="loadAlerts()">Refresh</button>
+  </div>
+</header>
+
+<div class="shell">
+  <!-- Left: Alert Queue -->
+  <aside class="glass queue-panel">
+    <div class="panel-head">
+      <h2>Alert Queue</h2>
+      <span class="badge b-green" id="streamStatus">LIVE</span>
+    </div>
+    <div class="filter-bar">
+      <span class="pill active" onclick="setQueueFilter('ALL', this)">All</span>
+      <span class="pill" onclick="setQueueFilter('L3', this)">L3</span>
+      <span class="pill" onclick="setQueueFilter('L2', this)">L2</span>
+      <span class="pill" onclick="setQueueFilter('L1', this)">L1</span>
+      <span class="pill" onclick="setQueueFilter('FP', this)">FP</span>
+    </div>
+    <div class="queue-list" id="queueList">
+      <div style="padding:18px;font-size:12px;color:var(--muted);text-align:center;">
+        No CrowdStrike alerts yet.<br/><br/>Click <strong>Ingest 3 CrowdStrike Samples</strong> to run the multi-agent SOC team.
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right: Workspace -->
+  <main class="workspace">
+    <!-- Selected Alert Segregation Banner -->
+    <section class="glass alert-banner" id="alertBanner">
+      <div class="banner-left">
+        <h2 id="bannerTitle">Select an alert to inspect the Multi-Agent SOC Graph</h2>
+        <div class="banner-meta" id="bannerMeta">
+          <span>Waiting for CrowdStrike telemetry...</span>
+        </div>
+      </div>
+      <div class="banner-right" id="bannerReports"></div>
+    </section>
+
+    <!-- Primary: Live Agent Delegation, Sub-Agent Deployment & Communication Graph -->
+    <section class="glass graph-card">
+      <div class="graph-head">
+        <h3>Live Agent Delegation, Sub-Agent Deployment &amp; Communication Graph</h3>
+        <p>Click any Supervisor, Core Team Agent, or Sub-Agent to isolate its delegations and inspect verified CrowdStrike field citations. Drag nodes to rearrange.</p>
+      </div>
+
+      <div class="graph-toolbar">
+        <div class="seg-group">
+          <button class="seg-btn active" id="btnViewNode" onclick="setViewMode('node')">Node Graph</button>
+          <button class="seg-btn" id="btnViewHier" onclick="setViewMode('hierarchy')">Hierarchy View</button>
+          <button class="seg-btn" id="btnViewEntity" onclick="setViewMode('entity')">Entity Graph</button>
+        </div>
+        <div class="seg-group">
+          <button class="seg-btn active-blue" id="btnFilterAll" onclick="setGraphFilter('all')">All Agents &amp; Sub-Agents</button>
+          <button class="seg-btn" id="btnFilterWorking" onclick="setGraphFilter('working')">Working Right Now</button>
+          <button class="seg-btn" id="btnFilterComms" onclick="setGraphFilter('comms')">Delegations &amp; Peer Comms</button>
+        </div>
+        <button class="btn-sm" id="btnEdgeLabels" onclick="toggleEdgeLabels()">Edge Labels: OFF</button>
+        <button class="btn-sm" onclick="zoomGraph(0.85)">-</button>
+        <button class="btn-sm" onclick="resetZoom()">Fit View</button>
+        <button class="btn-sm" onclick="zoomGraph(1.18)">+</button>
+      </div>
+
+      <div class="kpi-strip" id="graphKpiStrip">
+        <span><span class="dot dot-green" style="display:inline-block;margin-right:6px;"></span><span id="gWorking">0</span> Working Now</span>
+        <span class="sep">|</span>
+        <span class="c-blue"><span id="gCore">0</span> Core Team Agents</span>
+        <span class="sep">|</span>
+        <span class="c-green"><span id="gSubs">0</span> Sub-Agents Deployed</span>
+        <span class="sep">|</span>
+        <span class="c-blue"><span id="gTasks">0</span> Tasks Delegated</span>
+        <span class="sep">|</span>
+        <span class="c-yellow"><span id="gMsgs">0</span> Messages &amp; Handoffs</span>
+        <span class="sep">|</span>
+        <span class="c-green" id="gCitationStatus">Citation Guard: Verified</span>
+      </div>
+
+      <div class="legend-strip">
+        <span class="leg-item"><span class="leg-line" style="background:var(--blue)"></span>Manager Delegation / Sub-Agent Deploy</span>
+        <span class="leg-item"><span class="leg-line" style="background:var(--green)"></span>Findings / Report Back / Aligned</span>
+        <span class="leg-item"><span class="leg-line" style="background:var(--yellow)"></span>Roundtable / Peer Discussion / Alignment Q&amp;A</span>
+      </div>
+
+      <div class="graph-split">
+        <div class="canvas-box">
+          <div class="canvas-hint" id="canvasHint">
+            <strong>RADIAL AGENT TOPOLOGY</strong> · CENTER: SUPERVISOR · INNER RING: CORE SOC TEAM · OUTER RING: CATEGORY SUB-AGENTS
+          </div>
+          <svg id="graphSvg" viewBox="0 0 840 520"></svg>
+          <div class="hier-view" id="hierView"></div>
+        </div>
+
+        <aside class="inspector" id="inspectorPanel">
+          <div>
+            <div class="insp-eyebrow">MANAGER INSPECTOR</div>
+            <div class="insp-title">Select an Agent Node</div>
+            <div class="insp-sub">Click any node in the graph to inspect its verified output and cited CrowdStrike fields.</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Tabbed Conversations, Debates, Decision Log, Agent Task Logs, & Remediation -->
+    <section class="glass tabs-card">
+      <div class="tabs-bar">
+        <div class="seg-group">
+          <button class="seg-btn active" id="tabBtnDebates" onclick="setBottomTab('debates')">Conversations, Debates &amp; Decision Log</button>
+          <button class="seg-btn" id="tabBtnTasks" onclick="setBottomTab('tasks')">Agent Task &amp; Execution Logs</button>
+          <button class="seg-btn" id="tabBtnProof" onclick="setBottomTab('proof')">Root Cause, FP Proof &amp; Remediation</button>
+        </div>
+        <div id="tabRightActions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"></div>
+      </div>
+
+      <!-- Tab 1: Conversations, Debates & Decision Log -->
+      <div class="tab-pane active" id="paneDebates">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="font-size:11.5px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:0.06em;">
+            Conclusion Path · How the Agents Discussed, Debated &amp; Reached Alignment
+          </div>
+          <div class="seg-group">
+            <button class="seg-btn active-blue" id="convFilterAll" onclick="setConvFilter('all')">All</button>
+            <button class="seg-btn" id="convFilterDebate" onclick="setConvFilter('debate')">Debates &amp; Q&amp;A</button>
+            <button class="seg-btn" id="convFilterDelegation" onclick="setConvFilter('delegation')">Delegations</button>
+            <button class="seg-btn" id="convFilterReport" onclick="setConvFilter('report')">Reports</button>
+            <button class="seg-btn" id="convFilterDecision" onclick="setConvFilter('decision')">Decisions</button>
+          </div>
+        </div>
+        <div class="path-grid" id="conclusionPathGrid"></div>
+        <div id="conversationsFeed"></div>
+      </div>
+
+      <!-- Tab 2: Agent Task & Execution Logs -->
+      <div class="tab-pane" id="paneTasks">
+        <div id="dynamicRosterSummary" style="font-size:12px;color:var(--muted);margin-bottom:10px;"></div>
+        <div class="log-table-wrap">
+          <table class="log-table">
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Phase</th>
+                <th>Delegated By → Agent</th>
+                <th>Dynamic Trigger / Spawn Reason</th>
+                <th>Task &amp; Verified Outcome</th>
+                <th>Cited Fields</th>
+              </tr>
+            </thead>
+            <tbody id="taskLogBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: Root Cause, FP Proof & Remediation -->
+      <div class="tab-pane" id="paneProof">
+        <div class="bottom-grid">
+          <div class="section-card" style="padding:4px 6px;">
+            <h3>Root Cause &amp; False Positive Verification</h3>
+            <div class="proof-text" id="rootCauseText">Select an alert to view deterministic root-cause and FP validation proof.</div>
+            <div class="proof-text" id="fpRationaleText" style="color:var(--muted);"></div>
+            <div class="field-pills" id="iocPills"></div>
+          </div>
+
+          <div class="section-card" style="padding:4px 6px;">
+            <h3>CrowdStrike Remediation Playbook</h3>
+            <div class="rem-list" id="remList">
+              <div style="font-size:12px;color:var(--muted);">Remediation actions will appear once an alert is selected.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Custom CrowdStrike JSON Modal -->
+<div class="modal-backdrop" id="jsonModal">
+  <div class="glass modal">
+    <h3>Ingest CrowdStrike Falcon Alert JSON</h3>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Paste any CrowdStrike v2 Alerts, legacy Detects, or Event Streams JSON payload.</p>
+    <textarea id="customJsonInput" placeholder='{"composite_id":"ldt:custom:001","name":"Suspicious PowerShell","severity_name":"High","device":{"hostname":"WIN-HOST-01"},"user_name":"CORP\\analyst","filename":"powershell.exe","cmdline":"powershell.exe -nop -w hidden"}'></textarea>
+    <div class="modal-foot">
+      <button onclick="closeModal('jsonModal')">Cancel</button>
+      <button class="btn-primary" onclick="submitCustomJson()">Ingest &amp; Deploy Agents</button>
+    </div>
+  </div>
+</div>
+
+<!-- CrowdStrike Falcon OAuth2 Modal -->
+<div class="modal-backdrop" id="falconModal">
+  <div class="glass modal">
+    <h3>CrowdStrike Falcon Live OAuth2 Connector</h3>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:6px;" id="falconStatusText">Status: checking...</p>
+    <label>Falcon Cloud Region</label>
+    <select id="csCloud">
+      <option value="US-1">US-1 (api.crowdstrike.com)</option>
+      <option value="US-2">US-2 (api.us-2.crowdstrike.com)</option>
+      <option value="EU-1">EU-1 (api.eu-1.crowdstrike.com)</option>
+      <option value="US-GOV-1">US-GOV-1 (api.laggar.gcw.crowdstrike.com)</option>
+    </select>
+    <label>Falcon API Client ID</label>
+    <input id="csClientId" placeholder="Falcon OAuth2 Client ID" />
+    <label>Falcon API Client Secret</label>
+    <input id="csClientSecret" type="password" placeholder="Falcon OAuth2 Client Secret" />
+    <div class="modal-foot">
+      <button onclick="closeModal('falconModal')">Close</button>
+      <button class="btn-yellow" onclick="pollFalconNow()">Poll Alerts Now</button>
+      <button class="btn-primary" onclick="saveFalconConfig()">Save Credentials</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = {
+  alerts: [],
+  queueFilter: "ALL",
+  selectedAlertId: null,
+  alertDetail: null,
+  agentGraph: null,
+  entityGraph: null,
+  agentLogs: null,
+  viewMode: "node",         // node | hierarchy | entity
+  graphFilter: "all",       // all | working | comms
+  bottomTab: "debates",     // debates | tasks | proof
+  convFilter: "all",        // all | debate | delegation | report | decision
+  showEdgeLabels: false,
+  focusedNodeId: null,
+  nodePositions: {},
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function tierBadgeClass(tier) {
+  if (tier === "L3") return "b-yellow";
+  if (tier === "L2") return "b-blue";
+  return "b-green";
+}
+
+function verdictBadgeClass(verdict) {
+  if (verdict === "True Positive") return "b-yellow";
+  if (verdict === "False Positive") return "b-green";
+  return "b-blue";
+}
+
+function edgeColor(kind) {
+  if (kind === "sub_deploy") return "#38bdf8";
+  if (kind === "sub_report_back" || kind === "lead_report_back" || kind === "team_alignment") return "#34d399";
+  return "#fbbf24";
+}
+
+function msgClass(kind) {
+  if (kind === "sub_report_back" || kind === "lead_report_back" || kind === "team_alignment") return "kind-green";
+  if (kind === "roundtable_discuss" || kind === "sub_discuss" || kind === "supervisor_question" || kind === "lead_answer") return "kind-yellow";
+  return "";
+}
+
+async function loadAlerts() {
+  const res = await fetch("/api/alerts");
+  const data = await res.json();
+  state.alerts = data.alerts || [];
+  updateTopKpis();
+  renderQueue();
+  if (!state.selectedAlertId && state.alerts.length > 0) {
+    selectAlert(state.alerts[0].alert_id);
+  } else if (state.selectedAlertId) {
+    selectAlert(state.selectedAlertId, true);
+  }
+}
+
+function updateTopKpis() {
+  document.getElementById("kpiTotal").textContent = state.alerts.length;
+  document.getElementById("kpiL3").textContent = state.alerts.filter(a => a.tier === "L3").length;
+  document.getElementById("kpiL2").textContent = state.alerts.filter(a => a.tier === "L2").length;
+  document.getElementById("kpiL1").textContent = state.alerts.filter(a => a.tier === "L1").length;
+}
+
+function setQueueFilter(f, el) {
+  state.queueFilter = f;
+  document.querySelectorAll(".filter-bar .pill").forEach(p => p.classList.remove("active"));
+  if (el) el.classList.add("active");
+  renderQueue();
+}
+
+function renderQueue() {
+  const list = document.getElementById("queueList");
+  const filtered = state.alerts.filter(a => {
+    if (state.queueFilter === "ALL") return true;
+    if (state.queueFilter === "FP") return a.verdict === "False Positive" || a.verdict === "Benign Positive";
+    return a.tier === state.queueFilter;
+  });
+  if (!filtered.length) {
+    list.innerHTML = `<div style="padding:18px;font-size:12px;color:var(--muted);text-align:center;">No alerts match filter <strong>${esc(state.queueFilter)}</strong>.</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(a => `
+    <div class="alert-item ${a.alert_id === state.selectedAlertId ? "selected" : ""}" onclick="selectAlert('${esc(a.alert_id)}')">
+      <div class="alert-item-top">
+        <span class="alert-id">${esc(a.alert_id)}</span>
+        <div style="display:flex;gap:4px;">
+          <span class="badge ${tierBadgeClass(a.tier)}">${esc(a.tier || "...")} · ${esc(a.priority || "...")}</span>
+          <span class="badge ${verdictBadgeClass(a.verdict)}">${a.verdict === "True Positive" ? "TP" : a.verdict === "False Positive" ? "FP" : "BP"}</span>
+        </div>
+      </div>
+      <div class="alert-title">${esc(a.title)}</div>
+      <div class="alert-meta">
+        <span>${esc(a.hostname)}</span>
+        <span>${esc(a.tactic || "triage")}</span>
+      </div>
+    </div>
+  `).join("");
+}
+
+async function selectAlert(alertId, silent = false) {
+  state.selectedAlertId = alertId;
+  if (!silent) {
+    state.focusedNodeId = null;
+    state.nodePositions = {};
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+  }
+  renderQueue();
+
+  const [detailRes, graphRes, entityRes, logsRes] = await Promise.all([
+    fetch(`/api/alerts/${encodeURIComponent(alertId)}`),
+    fetch(`/api/alerts/${encodeURIComponent(alertId)}/graph`),
+    fetch(`/api/alerts/${encodeURIComponent(alertId)}/entity-graph`),
+    fetch(`/api/alerts/${encodeURIComponent(alertId)}/agent-logs`),
+  ]);
+  state.alertDetail = await detailRes.json();
+  state.agentGraph = await graphRes.json();
+  state.entityGraph = await entityRes.json();
+  state.agentLogs = logsRes.ok ? await logsRes.json() : null;
+
+  renderBanner();
+  renderGraphKpis();
+  computeRadialLayout();
+  renderCurrentView();
+  renderInspector(state.focusedNodeId || "soc_supervisor");
+  renderBottomPanels();
+  renderAgentLogTabs();
+}
+
+function renderBanner() {
+  const a = state.alertDetail;
+  if (!a) return;
+  const gSum = (state.agentGraph && state.agentGraph.summary) || {};
+  document.getElementById("bannerTitle").textContent = a.title || a.alert_id;
+  document.getElementById("bannerMeta").innerHTML = `
+    <span class="badge ${tierBadgeClass(a.tier)}">${esc(a.tier)} / ${esc(a.priority)}</span>
+    <span class="badge ${verdictBadgeClass(a.verdict)}">${esc(a.verdict)} (${Math.round((a.confidence || 0) * 100)}%)</span>
+    <span class="badge b-green">${gSum.all_citations_verified !== false ? "Zero-Hallucination Verified" : "Citation Warning"}</span>
+    <span>Host: <code>${esc(a.hostname)}</code></span>
+    <span>User: <code>${esc(a.username)}</code></span>
+    <span>MITRE: <code>${esc(a.technique_id || a.tactic || "N/A")}</code></span>
+  `;
+  const aid = encodeURIComponent(a.alert_id);
+  document.getElementById("bannerReports").innerHTML = `
+    <a class="btn btn-sm btn-primary" href="/api/alerts/${aid}/report?fmt=docx" target="_blank">Word (.docx)</a>
+    <a class="btn btn-sm btn-green" href="/api/alerts/${aid}/report?fmt=pdf" target="_blank">PDF (.pdf)</a>
+    <a class="btn btn-sm" href="/api/alerts/${aid}/report?fmt=md" target="_blank">Markdown (.md)</a>
+  `;
+}
+
+function renderGraphKpis() {
+  const g = state.agentGraph;
+  if (!g) return;
+  const nodes = g.nodes || [];
+  const edges = g.edges || [];
+  const working = nodes.filter(n => n.status === "working" || n.status === "running").length;
+  const core = nodes.filter(n => n.tier === "manager" || n.tier === "core_team").length;
+  const subs = nodes.filter(n => n.tier === "sub_agent").length;
+  const delegated = edges.filter(e => e.kind === "sub_deploy" || e.kind === "roundtable_discuss").length;
+
+  document.getElementById("gWorking").textContent = working;
+  document.getElementById("gCore").textContent = core;
+  document.getElementById("gSubs").textContent = subs;
+  document.getElementById("gTasks").textContent = delegated;
+  document.getElementById("gMsgs").textContent = edges.length;
+  document.getElementById("gCitationStatus").textContent =
+    (g.summary && g.summary.all_citations_verified === false)
+      ? "Citation Guard: Flagged"
+      : "Citation Guard: 100% Grounded";
+}
+
+function computeRadialLayout() {
+  const g = state.agentGraph;
+  if (!g) return;
+  const cx = 420, cy = 265;
+  const nodes = g.nodes || [];
+  const coreNodes = nodes.filter(n => n.tier === "core_team");
+  const subNodes = nodes.filter(n => n.tier === "sub_agent");
+
+  nodes.forEach(n => {
+    if (state.nodePositions[n.id]) return;
+    if (n.tier === "manager") {
+      state.nodePositions[n.id] = { x: cx, y: cy };
+    }
+  });
+
+  // Inner ring for Core SOC Team (Lead SOC Agent on the right so sub-agents fan cleanly)
+  const coreAngles = {
+    lead_soc_agent: -0.15,
+    triage_lead: -2.25,
+    fp_lead: 2.25,
+  };
+  coreNodes.forEach((n, idx) => {
+    if (state.nodePositions[n.id]) return;
+    const ang = coreAngles[n.id] !== undefined ? coreAngles[n.id] : ((idx / Math.max(coreNodes.length, 1)) * Math.PI * 2 - Math.PI / 2);
+    state.nodePositions[n.id] = {
+      x: cx + Math.cos(ang) * 145,
+      y: cy + Math.sin(ang) * 125,
+    };
+  });
+
+  // Outer ring for dynamically deployed Sub-Agents fanning around Lead SOC Agent
+  const leadPos = state.nodePositions["lead_soc_agent"] || { x: cx + 140, y: cy };
+  const spread = Math.min(Math.PI * 1.15, Math.max(0.75, subNodes.length * 0.44));
+  subNodes.forEach((n, idx) => {
+    if (state.nodePositions[n.id]) return;
+    const ratio = subNodes.length === 1 ? 0 : (idx / (subNodes.length - 1)) - 0.5;
+    const ang = -0.15 + ratio * spread;
+    state.nodePositions[n.id] = {
+      x: Math.min(770, Math.max(70, leadPos.x + Math.cos(ang) * 195)),
+      y: Math.min(470, Math.max(60, leadPos.y + Math.sin(ang) * 175)),
+    };
+  });
+}
+
+function setViewMode(mode) {
+  state.viewMode = mode;
+  document.getElementById("btnViewNode").className = "seg-btn" + (mode === "node" ? " active" : "");
+  document.getElementById("btnViewHier").className = "seg-btn" + (mode === "hierarchy" ? " active" : "");
+  document.getElementById("btnViewEntity").className = "seg-btn" + (mode === "entity" ? " active" : "");
+  renderCurrentView();
+}
+
+function setGraphFilter(f) {
+  state.graphFilter = f;
+  document.getElementById("btnFilterAll").className = "seg-btn" + (f === "all" ? " active-blue" : "");
+  document.getElementById("btnFilterWorking").className = "seg-btn" + (f === "working" ? " active-blue" : "");
+  document.getElementById("btnFilterComms").className = "seg-btn" + (f === "comms" ? " active-blue" : "");
+  renderCurrentView();
+}
+
+function toggleEdgeLabels() {
+  state.showEdgeLabels = !state.showEdgeLabels;
+  document.getElementById("btnEdgeLabels").textContent = `Edge Labels: ${state.showEdgeLabels ? "ON" : "OFF"}`;
+  renderCurrentView();
+}
+
+function zoomGraph(factor) {
+  state.zoom = Math.min(2.2, Math.max(0.55, state.zoom * factor));
+  renderCurrentView();
+}
+
+function resetZoom() {
+  state.zoom = 1; state.panX = 0; state.panY = 0; state.focusedNodeId = null;
+  renderCurrentView();
+  renderInspector("soc_supervisor");
+}
+
+function renderCurrentView() {
+  const svg = document.getElementById("graphSvg");
+  const hier = document.getElementById("hierView");
+  const hint = document.getElementById("canvasHint");
+
+  if (state.viewMode === "hierarchy") {
+    svg.style.display = "none";
+    hint.style.display = "none";
+    hier.style.display = "flex";
+    renderHierarchyView();
+    return;
+  }
+  svg.style.display = "block";
+  hint.style.display = "block";
+  hier.style.display = "none";
+
+  if (state.viewMode === "entity") {
+    hint.innerHTML = "<strong>ENTITY CORRELATION GRAPH</strong> · ALERT → HOST → ACCOUNT → PROCESS TREE → IOCs";
+    renderEntitySvg();
+  } else {
+    hint.innerHTML = "<strong>RADIAL AGENT TOPOLOGY</strong> · CENTER: SUPERVISOR · INNER RING: CORE SOC TEAM · OUTER RING: CATEGORY SUB-AGENTS";
+    renderAgentRadialSvg();
+  }
+}
+
+function renderAgentRadialSvg() {
+  const svg = document.getElementById("graphSvg");
+  const g = state.agentGraph;
+  if (!g) { svg.innerHTML = ""; return; }
+
+  const nodes = g.nodes || [];
+  let edges = g.edges || [];
+  if (state.graphFilter === "comms") {
+    edges = edges.filter(e => e.kind === "sub_deploy" || e.kind === "sub_discuss" || e.kind === "roundtable_discuss");
+  }
+
+  const focused = state.focusedNodeId;
+  const connectedSet = new Set();
+  if (focused) {
+    connectedSet.add(focused);
+    edges.forEach(e => {
+      if (e.from === focused || e.to === focused) {
+        connectedSet.add(e.from);
+        connectedSet.add(e.to);
+      }
+    });
+  }
+
+  // Count child sub-agents per node
+  const subCount = {};
+  nodes.forEach(n => {
+    if (n.parent_id) subCount[n.parent_id] = (subCount[n.parent_id] || 0) + 1;
+  });
+
+  // Deduplicate visual curves between pairs while tracking count
+  const pairGroups = {};
+  edges.forEach(e => {
+    const key = `${e.from}->${e.to}`;
+    (pairGroups[key] = pairGroups[key] || []).push(e);
+  });
+
+  let html = `
+    <defs>
+      <marker id="arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+      </marker>
+      <marker id="arr-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+      </marker>
+      <marker id="arr-yellow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+      </marker>
+      <filter id="glow-blue"><feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#38bdf8" flood-opacity="0.45"/></filter>
+      <filter id="glow-green"><feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#34d399" flood-opacity="0.45"/></filter>
+    </defs>
+    <g id="viewport" transform="translate(${state.panX + 420 * (1 - state.zoom)}, ${state.panY + 260 * (1 - state.zoom)}) scale(${state.zoom})">
+      <circle cx="420" cy="265" r="145" fill="none" stroke="rgba(56,189,248,0.12)" stroke-dasharray="4 6" />
+      <circle cx="420" cy="265" r="260" fill="none" stroke="rgba(52,211,153,0.08)" stroke-dasharray="3 7" />
+  `;
+
+  // Draw Edges
+  Object.values(pairGroups).forEach(group => {
+    const e = group[group.length - 1];
+    const p1 = state.nodePositions[e.from];
+    const p2 = state.nodePositions[e.to];
+    if (!p1 || !p2) return;
+
+    const dimmed = focused && !(e.from === focused || e.to === focused);
+    const col = edgeColor(e.kind);
+    const arr = col === "#38bdf8" ? "url(#arr-blue)" : col === "#34d399" ? "url(#arr-green)" : "url(#arr-yellow)";
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const rStart = e.from === "soc_supervisor" ? 34 : 24;
+    const rEnd = e.to === "soc_supervisor" ? 36 : 26;
+    const sx = p1.x + (dx / dist) * rStart;
+    const sy = p1.y + (dy / dist) * rStart;
+    const ex = p2.x - (dx / dist) * rEnd;
+    const ey = p2.y - (dy / dist) * rEnd;
+    const curve = 26;
+    const mx = (sx + ex) / 2 - (dy / dist) * curve;
+    const my = (sy + ey) / 2 + (dx / dist) * curve;
+
+    html += `
+      <path d="M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}"
+        class="${dimmed ? "" : "edge-flow"}"
+        fill="none" stroke="${col}" stroke-width="${dimmed ? 1.2 : 2.1}"
+        stroke-opacity="${dimmed ? 0.14 : 0.85}" marker-end="${arr}" />
+    `;
+    if (state.showEdgeLabels && !dimmed) {
+      const lbl = e.label.length > 26 ? e.label.slice(0, 25) + "…" : e.label;
+      html += `
+        <rect x="${mx - 62}" y="${my - 10}" width="124" height="18" rx="5" fill="rgba(7,13,24,0.9)" stroke="${col}" stroke-opacity="0.5" />
+        <text x="${mx}" y="${my + 3}" text-anchor="middle" fill="#e2e8f0" font-size="9.5" font-weight="600">${esc(lbl)}</text>
+      `;
+    }
+  });
+
+  // Draw Nodes
+  nodes.forEach(n => {
+    if (state.graphFilter === "working" && n.status !== "working" && n.status !== "running") return;
+    const pos = state.nodePositions[n.id];
+    if (!pos) return;
+    const isSup = n.tier === "manager";
+    const isCore = n.tier === "core_team";
+    const r = isSup ? 32 : isCore ? 23 : 18;
+    const dimmed = focused && !connectedSet.has(n.id);
+    const stroke = isSup ? "#38bdf8" : isCore ? "#38bdf8" : "#34d399";
+    const tag = isSup ? "SUP" : isCore ? "AGT" : "SUB";
+    const shortName = n.name.length > 24 ? n.name.slice(0, 23) + "…" : n.name;
+    const children = subCount[n.id] || 0;
+
+    html += `
+      <g class="g-node" data-id="${esc(n.id)}" transform="translate(${pos.x}, ${pos.y})" style="cursor:pointer;opacity:${dimmed ? 0.18 : 1};transition:opacity 0.18s;">
+        <circle r="${r + 4}" fill="none" stroke="${stroke}" stroke-opacity="${focused === n.id ? 0.85 : 0.25}" stroke-width="1.5" />
+        <circle r="${r}" fill="rgba(9, 17, 32, 0.96)" stroke="${stroke}" stroke-width="${isSup ? 2.6 : 2}" filter="${isSup ? "url(#glow-blue)" : ""}" />
+        <text y="${isSup ? -2 : 4}" text-anchor="middle" fill="${isSup ? "#fbbf24" : stroke}" font-size="${isSup ? 11.5 : 10}" font-weight="800">${tag}</text>
+        ${isSup ? `<text y="12" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-weight="700">MANAGER</text>` : ""}
+        <circle cx="${r * 0.72}" cy="${-r * 0.72}" r="4.5" fill="${n.citation_verified ? "#34d399" : "#fbbf24"}" stroke="#040812" stroke-width="1.5" />
+        ${children > 0 ? `
+          <rect x="-20" y="${-r - 19}" width="40" height="15" rx="7" fill="rgba(16,185,129,0.22)" stroke="#34d399" stroke-width="1" />
+          <text y="${-r - 8.5}" text-anchor="middle" fill="#d1fae5" font-size="9" font-weight="700">${children} sub</text>
+        ` : ""}
+        <rect x="${-shortName.length * 3.1 - 8}" y="${r + 8}" width="${shortName.length * 6.2 + 16}" height="19" rx="5" fill="rgba(7,13,24,0.88)" stroke="rgba(148,163,184,0.22)" />
+        <text y="${r + 21}" text-anchor="middle" fill="#e6eefb" font-size="10.5" font-weight="600">${esc(shortName)}</text>
+      </g>
+    `;
+  });
+
+  html += `</g>`;
+  svg.innerHTML = html;
+  attachSvgInteractions();
+}
+
+function attachSvgInteractions() {
+  const svg = document.getElementById("graphSvg");
+  let draggingId = null;
+
+  svg.onclick = (ev) => {
+    if (ev.target === svg) {
+      state.focusedNodeId = null;
+      renderCurrentView();
+      renderInspector("soc_supervisor");
+    }
+  };
+
+  svg.querySelectorAll(".g-node").forEach(el => {
+    el.addEventListener("mousedown", (ev) => {
+      ev.stopPropagation();
+      draggingId = el.getAttribute("data-id");
+    });
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const nid = el.getAttribute("data-id");
+      state.focusedNodeId = (state.focusedNodeId === nid) ? null : nid;
+      renderCurrentView();
+      renderInspector(nid);
+    });
+  });
+
+  svg.onmousemove = (ev) => {
+    if (!draggingId) return;
+    const rect = svg.getBoundingClientRect();
+    const vx = ((ev.clientX - rect.left) / rect.width) * 840;
+    const vy = ((ev.clientY - rect.top) / rect.height) * 520;
+    const x = (vx - state.panX - 420 * (1 - state.zoom)) / state.zoom;
+    const y = (vy - state.panY - 260 * (1 - state.zoom)) / state.zoom;
+    state.nodePositions[draggingId] = { x, y };
+    renderAgentRadialSvg();
+  };
+  window.onmouseup = () => { draggingId = null; };
+}
+
+function renderHierarchyView() {
+  const container = document.getElementById("hierView");
+  const g = state.agentGraph;
+  if (!g) { container.innerHTML = ""; return; }
+  const nodes = g.nodes || [];
+  const tiers = [
+    { key: "manager", label: "Tier 1 · SOC Supervisor (Manager)", nextArrow: "↓ Delegates Alert & Alignment Check · ↑ Receives Synthesized Recommendation" },
+    { key: "core_team", label: "Tier 2 · Standing Core SOC Team", nextArrow: "↓ Dynamically Spawns Specialists with Telemetry Inputs · ↑ Receives Peer-Validated Conclusions" },
+    { key: "sub_agent", label: "Tier 3 · Category-Deployed Specialist Sub-Agents", nextArrow: "" },
+  ];
+  const presentTiers = tiers.filter(t => nodes.some(n => n.tier === t.key));
+  container.innerHTML = presentTiers.map((t, idx) => {
+    const items = nodes.filter(n => n.tier === t.key);
+    const showArrow = idx < presentTiers.length - 1;
+    return `
+      <div>
+        <div class="hier-tier-label">${t.label} (${items.length})</div>
+        <div class="hier-grid">
+          ${items.map(n => `
+            <div class="hier-card ${state.focusedNodeId === n.id ? "selected" : ""}" onclick="state.focusedNodeId='${esc(n.id)}';renderHierarchyView();renderInspector('${esc(n.id)}')">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+                <strong style="font-size:12.5px;">${esc(n.name)}</strong>
+                <span class="badge ${n.citation_verified ? "b-green" : "b-yellow"}">${n.citation_verified ? "VERIFIED" : "CHECK"}</span>
+              </div>
+              <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:6px;">${esc((n.output_summary || n.task_brief || "").slice(0, 120))}</div>
+              <div style="font-size:10.5px;color:var(--blue);">Sent: ${n.messages_sent} · Recv: ${n.messages_received} · Citations: ${(n.cited_fields || []).length}</div>
+            </div>
+          `).join("")}
+        </div>
+        ${showArrow ? `
+          <div class="flow-arrow-v ${idx === 1 ? "green" : ""}">
+            <span class="arr-glyph">↓</span>
+            <span>${esc(t.nextArrow)}</span>
+            <span class="arr-glyph">↑</span>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function renderEntitySvg() {
+  const svg = document.getElementById("graphSvg");
+  const eg = state.entityGraph;
+  if (!eg || !(eg.nodes || []).length) { svg.innerHTML = ""; return; }
+  const nodes = eg.nodes;
+  const edges = eg.edges || [];
+  const pos = {};
+  const cols = { alert: 90, host: 230, user: 370, parent_process: 510, process: 640 };
+  let iocIdx = 0;
+  nodes.forEach(n => {
+    if (cols[n.type] !== undefined) {
+      pos[n.id] = { x: cols[n.type], y: 250 };
+    } else {
+      pos[n.id] = { x: 760, y: 110 + iocIdx * 78 };
+      iocIdx++;
+    }
+  });
+
+  let html = `
+    <defs>
+      <marker id="arr-entity" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+      </marker>
+    </defs>
+    <g transform="translate(${state.panX}, ${state.panY}) scale(${state.zoom})">
+  `;
+  edges.forEach(e => {
+    const p1 = pos[e.from], p2 = pos[e.to];
+    if (!p1 || !p2) return;
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const sx = p1.x + (dx / dist) * 22, sy = p1.y + (dy / dist) * 22;
+    const ex = p2.x - (dx / dist) * 24, ey = p2.y - (dy / dist) * 24;
+    html += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" class="edge-flow" stroke="#38bdf8" stroke-opacity="0.85" stroke-width="2" marker-end="url(#arr-entity)" />`;
+    html += `<text x="${(sx+ex)/2}" y="${(sy+ey)/2 - 8}" text-anchor="middle" fill="#fbbf24" font-size="9.5" font-weight="700">${esc(e.relation)} →</text>`;
+  });
+  nodes.forEach(n => {
+    const p = pos[n.id];
+    const col = n.type === "alert" ? "#fbbf24" : (n.type === "ip" || n.type === "url" || n.type === "sha256") ? "#34d399" : "#38bdf8";
+    html += `
+      <g transform="translate(${p.x}, ${p.y})">
+        <circle r="20" fill="rgba(9,17,32,0.95)" stroke="${col}" stroke-width="2" />
+        <text y="4" text-anchor="middle" fill="${col}" font-size="9" font-weight="700">${esc(n.type.slice(0,5).toUpperCase())}</text>
+        <text y="34" text-anchor="middle" fill="#e6eefb" font-size="10.5">${esc(n.label.slice(0, 26))}</text>
+      </g>
+    `;
+  });
+  html += `</g>`;
+  svg.innerHTML = html;
+}
+
+function renderInspector(agentId) {
+  const panel = document.getElementById("inspectorPanel");
+  const g = state.agentGraph;
+  if (!g) return;
+  const nodes = g.nodes || [];
+  const edges = g.edges || [];
+  const node = nodes.find(n => n.id === agentId) || nodes[0];
+  if (!node) return;
+
+  const children = nodes.filter(n => n.parent_id === node.id);
+  const relatedMsgs = edges.filter(e => e.from === node.id || e.to === node.id);
+  const allTasks = (state.agentLogs && state.agentLogs.delegated_tasks) || [];
+  const nodeTasks = allTasks.filter(t => t.delegated_by === node.id || t.assigned_to === node.id);
+  const roleHeader = node.tier === "manager" ? "MANAGER INSPECTOR" : node.tier === "core_team" ? "CORE SOC TEAM INSPECTOR" : "SUB-AGENT INSPECTOR";
+
+  panel.innerHTML = `
+    <div>
+      <div class="insp-eyebrow">${roleHeader}</div>
+      <div class="insp-title">${esc(node.name)}</div>
+      <div class="insp-sub">Role: ${esc(node.role)} · Tier: ${esc(node.tier)} · ${node.citation_verified ? "Citation Verified" : "Unverified"}</div>
+      ${node.spawn_reason ? `<div style="margin-top:6px;"><span class="badge b-yellow">${esc(node.spawn_reason)}</span></div>` : ""}
+    </div>
+
+    <div class="insp-box">
+      <h4>Current Task &amp; Verified Output</h4>
+      <p style="font-weight:600;margin-bottom:6px;">${esc(node.task_brief)}</p>
+      <p style="color:#cbd5e1;">${esc(node.output_summary || "Completed deterministic telemetry inspection.")}</p>
+    </div>
+
+    <div class="insp-box">
+      <h4>Verified Cited CrowdStrike Fields (${(node.cited_fields || []).length})</h4>
+      <div class="field-pills">
+        ${(node.cited_fields || []).length
+          ? node.cited_fields.map(f => `<span class="field-pill">${esc(f)}</span>`).join("")
+          : `<span style="font-size:11px;color:var(--muted);">Coordinates team alignment &amp; delegates telemetry inputs.</span>`}
+      </div>
+    </div>
+
+    ${children.length ? `
+      <div>
+        <div class="insp-eyebrow" style="margin-bottom:6px;">DEPLOYED SUB-AGENTS (${children.length})</div>
+        <div class="sub-list">
+          ${children.map(c => `
+            <div class="sub-card" onclick="state.focusedNodeId='${esc(c.id)}';renderCurrentView();renderInspector('${esc(c.id)}')">
+              <div class="sub-card-name">${esc(c.name)}</div>
+              ${c.spawn_reason ? `<div style="font-size:10.5px;color:var(--yellow);margin-bottom:3px;">${esc(c.spawn_reason)}</div>` : ""}
+              <div class="sub-card-desc">[${esc(c.status.toUpperCase())}] ${esc((c.output_summary || c.task_brief).slice(0, 95))}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+
+    ${nodeTasks.length ? `
+      <div>
+        <div class="insp-eyebrow" style="margin-bottom:6px;">DELEGATED TASKS (${nodeTasks.length})</div>
+        <div class="sub-list">
+          ${nodeTasks.map(t => `
+            <div class="sub-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
+                <span class="badge b-blue">${esc(t.task_id)} · ${esc(t.assigned_name)}</span>
+                <span class="badge b-green">${esc(t.status.toUpperCase())}</span>
+              </div>
+              <div class="sub-card-desc">${esc(t.task_brief)}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    ` : ""}
+
+    <div>
+      <div class="insp-eyebrow" style="margin-bottom:6px;">AGENT MESSAGES &amp; HANDOFFS (${relatedMsgs.length})</div>
+      ${relatedMsgs.slice(0, 8).map(m => `
+        <div class="msg-row ${msgClass(m.kind)}">
+          <div class="msg-row-head">
+            <span>${esc(m.from)} → ${esc(m.to)}</span>
+            <span>#${esc(m.seq)}</span>
+          </div>
+          <div class="msg-row-subj">${esc(m.label)}</div>
+          <div class="msg-row-body">${esc(m.detail)}</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderBottomPanels() {
+  const a = state.alertDetail;
+  if (!a) return;
+  document.getElementById("rootCauseText").textContent = a.root_cause || "No root cause recorded.";
+  document.getElementById("fpRationaleText").textContent = a.fp_rationale || "";
+
+  const iocs = (a.normalized && a.normalized.iocs) || [];
+  document.getElementById("iocPills").innerHTML = iocs.length
+    ? iocs.map(i => `<span class="field-pill">${esc(i.type)}: ${esc(i.value)}</span>`).join("")
+    : `<span class="badge b-muted">No external IOCs in raw telemetry</span>`;
+
+  const rems = a.remediation_actions || a.remediations || [];
+  document.getElementById("remList").innerHTML = rems.map(r => `
+    <div class="rem-item">
+      <div>
+        <div class="rem-title">${esc(r.title)}</div>
+        <div class="rem-steps">${esc(r.command_or_steps)}</div>
+      </div>
+      <button class="btn-sm ${r.status === "executed" ? "btn-green" : "btn-primary"}"
+        onclick="executeRemediation('${esc(a.alert_id)}', '${esc(r.action_id)}')">
+        ${r.status === "executed" ? "Executed" : "Execute"}
+      </button>
+    </div>
+  `).join("");
+}
+
+function setBottomTab(tab) {
+  state.bottomTab = tab;
+  document.getElementById("tabBtnDebates").className = "seg-btn" + (tab === "debates" ? " active" : "");
+  document.getElementById("tabBtnTasks").className = "seg-btn" + (tab === "tasks" ? " active" : "");
+  document.getElementById("tabBtnProof").className = "seg-btn" + (tab === "proof" ? " active" : "");
+  document.getElementById("paneDebates").className = "tab-pane" + (tab === "debates" ? " active" : "");
+  document.getElementById("paneTasks").className = "tab-pane" + (tab === "tasks" ? " active" : "");
+  document.getElementById("paneProof").className = "tab-pane" + (tab === "proof" ? " active" : "");
+}
+
+function setConvFilter(f) {
+  state.convFilter = f;
+  ["All", "Debate", "Delegation", "Report", "Decision"].forEach(lbl => {
+    const key = lbl.toLowerCase();
+    const el = document.getElementById("convFilter" + lbl);
+    if (el) el.className = "seg-btn" + (state.convFilter === key ? " active-blue" : "");
+  });
+  renderConversationsFeed();
+}
+
+function renderAgentLogTabs() {
+  const logs = state.agentLogs;
+  const aid = state.selectedAlertId ? encodeURIComponent(state.selectedAlertId) : "";
+  document.getElementById("tabRightActions").innerHTML = aid ? `
+    <a class="btn btn-sm btn-green" href="/api/alerts/${aid}/agent-logs?download=1" target="_blank">Download Agent Decision Log (.json)</a>
+  ` : "";
+
+  if (!logs) {
+    document.getElementById("conclusionPathGrid").innerHTML = "";
+    document.getElementById("conversationsFeed").innerHTML = `<div style="font-size:12px;color:var(--muted);">No agent logs recorded yet.</div>`;
+    document.getElementById("taskLogBody").innerHTML = "";
+    return;
+  }
+
+  // Conclusion Path Cards
+  const path = logs.conclusion_path || [];
+  document.getElementById("conclusionPathGrid").innerHTML = path.map((p, idx) => `
+    <div class="path-step ${idx === path.length - 1 ? "final" : ""}">
+      <div class="path-step-num">Step ${esc(p.step)} · ${(p.participants || []).length} Agent(s)</div>
+      <div class="path-step-title">${esc(p.stage)}</div>
+      <div class="path-step-body">${esc(p.summary)}</div>
+    </div>
+  `).join("");
+
+  renderConversationsFeed();
+
+  // Dynamic Roster + Delegated Task Table
+  const dr = logs.dynamic_roster || {};
+  document.getElementById("dynamicRosterSummary").innerHTML = `
+    <span class="badge b-blue">Dynamic Roster: ${esc(dr.total_agents || 0)} Agents (${esc(dr.core_team_count || 0)} Core + ${esc(dr.sub_agent_count || 0)} Sub-Agents)</span>
+    <span style="margin-left:8px;">${esc(dr.scaling_policy || "")}</span>
+  `;
+
+  const tasks = logs.delegated_tasks || [];
+  document.getElementById("taskLogBody").innerHTML = tasks.map(t => `
+    <tr>
+      <td><span class="badge b-blue">${esc(t.task_id)}</span></td>
+      <td style="color:var(--muted);">${esc(t.phase)}</td>
+      <td><strong>${esc(t.delegated_by)}</strong> → <span class="c-green">${esc(t.assigned_name)}</span></td>
+      <td style="color:var(--yellow);">${esc(t.spawn_reason)}</td>
+      <td>
+        <div style="font-weight:600;margin-bottom:3px;">${esc(t.task_brief)}</div>
+        <div style="color:#cbd5e1;">${esc(t.output_summary)}</div>
+      </td>
+      <td>
+        <div class="field-pills">
+          ${(t.cited_fields || []).map(f => `<span class="field-pill">${esc(f)}</span>`).join("") || `<span class="badge b-muted">coord</span>`}
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+const AGENT_DISPLAY = {
+  soc_supervisor: { name: "SOC Supervisor", tag: "SUP", av: "av-yellow" },
+  lead_soc_agent: { name: "Lead SOC Agent", tag: "LEAD", av: "" },
+  triage_lead: { name: "Triage Categorization Lead", tag: "TRI", av: "" },
+  fp_lead: { name: "FP Validation Lead", tag: "FP", av: "av-yellow" },
+  sub_payload_decoder: { name: "Payload Decoder", tag: "DEC", av: "av-green" },
+  sub_process_tree: { name: "Process Lineage Analyst", tag: "PROC", av: "av-green" },
+  sub_threat_intel: { name: "Threat Intel Analyst", tag: "TI", av: "av-green" },
+  sub_identity_impact: { name: "Identity & Blast-Radius Analyst", tag: "IAM", av: "av-green" },
+  sub_persistence_hunter: { name: "Persistence Hunter", tag: "PERS", av: "av-green" },
+  sub_lateral_movement: { name: "Lateral Movement Hunter", tag: "LAT", av: "av-green" },
+  sub_priv_esc: { name: "Privilege Escalation Auditor", tag: "PRIV", av: "av-green" },
+  sub_containment_readiness: { name: "Containment Readiness", tag: "CONT", av: "av-green" },
+};
+
+function agentMeta(id) {
+  return AGENT_DISPLAY[id] || { name: String(id || "Agent").replace(/_/g, " "), tag: "AGT", av: "" };
+}
+
+function dialogueVerb(kind) {
+  return {
+    roundtable_discuss: "opened discussion with",
+    sub_deploy: "assigned specialist task to",
+    sub_discuss: "debated findings with",
+    sub_report_back: "reported verified findings to",
+    lead_report_back: "presented synthesized recommendation to",
+    supervisor_question: "challenged & cross-examined",
+    lead_answer: "answered with evidence to",
+    team_alignment: "confirmed final alignment with",
+  }[kind] || "messaged";
+}
+
+function threadTitle(threadId) {
+  return {
+    core_roundtable: "Act 1 · Core SOC Team Roundtable Discussion",
+    sub_deployment: "Act 2 · Dynamic Specialist Sub-Agent Deployment",
+    sub_peer_discussion: "Act 3 · Sub-Agent Peer-to-Peer Debate & Correlation",
+    upward_reporting: "Act 4 · Upward Reporting to Lead & Supervisor",
+    supervisor_alignment: "Act 5 · Supervisor Cross-Examination & Final Decision",
+  }[threadId] || "Investigation Dialogue";
+}
+
+function formatDialogueText(raw) {
+  return esc(raw).replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+
+function renderConversationsFeed() {
+  const logs = state.agentLogs;
+  const feed = document.getElementById("conversationsFeed");
+  if (!logs) return;
+  const convs = (logs.conversations || []).filter(c => state.convFilter === "all" || c.log_type === state.convFilter);
+  if (!convs.length) {
+    feed.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:10px;">No dialogue entries for filter <strong>${esc(state.convFilter)}</strong>.</div>`;
+    return;
+  }
+
+  const pathByThread = {
+    core_roundtable: (logs.conclusion_path || [])[0],
+    sub_deployment: (logs.conclusion_path || [])[1],
+    sub_peer_discussion: (logs.conclusion_path || [])[2],
+    upward_reporting: (logs.conclusion_path || [])[3],
+    supervisor_alignment: (logs.conclusion_path || [])[4],
+  };
+
+  let html = "";
+  let lastThread = null;
+  convs.forEach((c, idx) => {
+    if (c.thread_id !== lastThread) {
+      if (lastThread && pathByThread[lastThread]) {
+        html += `
+          <div class="dlg-outcome"><strong>Stage Outcome:</strong> ${formatDialogueText(pathByThread[lastThread].summary)}</div>
+          <div class="flow-arrow-v"><span class="arr-glyph">↓</span><span>Data &amp; Findings Passed to Next Stage</span></div>
+        `;
+      }
+      lastThread = c.thread_id;
+      html += `<div class="dialogue-stage">${esc(threadTitle(c.thread_id))}</div>`;
+    }
+    const from = agentMeta(c.from_agent);
+    const to = agentMeta(c.to_agent);
+    const verb = dialogueVerb(c.kind);
+    html += `
+      <div class="dlg-row">
+        <div class="dlg-avatar ${from.av}">${esc(from.tag)}</div>
+        <div class="dlg-bubble ${msgClass(c.kind)}">
+          <div class="dlg-speaker">
+            <span><strong>${esc(from.name)}</strong> <span class="to-who">${esc(verb)}</span> <strong>${esc(to.name)}</strong></span>
+            <span class="badge ${c.log_type === "decision" ? "b-green" : c.log_type === "debate" ? "b-yellow" : "b-blue"}">${esc(c.log_type.toUpperCase())}</span>
+          </div>
+          <div style="font-size:11.5px;font-weight:700;color:var(--blue);margin-bottom:4px;">“${esc(c.subject)}”</div>
+          <div class="dlg-text">${formatDialogueText(c.body)}</div>
+          ${(c.cited_fields || []).length ? `
+            <div class="field-pills" style="margin-top:7px;">
+              <span style="font-size:10.5px;color:var(--muted);align-self:center;margin-right:3px;">Cited Telemetry:</span>
+              ${c.cited_fields.map(f => `<span class="field-pill">${esc(f)}</span>`).join("")}
+            </div>
+          ` : ""}
+        </div>
+      </div>
+    `;
+    const nextConv = convs[idx + 1];
+    if (nextConv && nextConv.thread_id === c.thread_id) {
+      html += `<div class="dlg-flow-step"><span class="arr">↓</span><span>${esc(from.name)} → ${esc(to.name)}</span></div>`;
+    }
+  });
+  if (lastThread && pathByThread[lastThread]) {
+    html += `<div class="dlg-outcome"><strong>Stage Outcome:</strong> ${formatDialogueText(pathByThread[lastThread].summary)}</div>`;
+  }
+
+  const fd = logs.final_decision || {};
+  if (fd.verdict) {
+    html += `
+      <div class="dlg-verdict-box">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:var(--green);margin-bottom:4px;">
+          Final Team Decision · Consensus ${esc(fd.votes || "Aligned")} · Citation Guard Verified
+        </div>
+        <div style="font-size:13px;line-height:1.5;">
+          After roundtable triage, dynamic specialist debate, and Supervisor cross-examination, the SOC team reached consensus on
+          <strong>${esc(fd.verdict)}</strong> (<strong>${esc(fd.tier)} / ${esc(fd.priority)} / ${esc(String(fd.severity || "").toUpperCase())}</strong>,
+          ${Math.round((fd.confidence || 0) * 100)}% confidence).
+        </div>
+      </div>
+    `;
+  }
+  feed.innerHTML = html;
+}
+
+async function ingestSamples() {
+  await fetch("/api/ingest/samples", { method: "POST" });
+  setTimeout(loadAlerts, 350);
+}
+
+async function executeRemediation(alertId, actionId) {
+  await fetch(`/api/alerts/${encodeURIComponent(alertId)}/remediate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action_id: actionId }),
+  });
+  selectAlert(alertId, true);
+}
+
+function openModal(id) { document.getElementById(id).classList.add("open"); }
+function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+
+async function submitCustomJson() {
+  const raw = document.getElementById("customJsonInput").value.trim();
+  if (!raw) return;
+  try {
+    const parsed = JSON.parse(raw);
+    await fetch("/api/ingest/crowdstrike", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed),
+    });
+    closeModal("jsonModal");
+    setTimeout(loadAlerts, 350);
+  } catch (e) {
+    alert("Invalid JSON: " + e.message);
+  }
+}
+
+async function openFalconModal() {
+  openModal("falconModal");
+  const res = await fetch("/api/crowdstrike/status");
+  const s = await res.json();
+  document.getElementById("falconStatusText").textContent =
+    s.configured
+      ? `Connected: ${s.cloud} (${s.base_url}) · Poller: ${s.poller_running ? "ON" : "OFF"}`
+      : "Not configured yet (running in safe local simulation mode until Falcon OAuth2 credentials are saved).";
+}
+
+async function saveFalconConfig() {
+  await fetch("/api/crowdstrike/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      cloud: document.getElementById("csCloud").value,
+      client_id: document.getElementById("csClientId").value.trim(),
+      client_secret: document.getElementById("csClientSecret").value.trim(),
+    }),
+  });
+  openFalconModal();
+}
+
+async function pollFalconNow() {
+  const res = await fetch("/api/crowdstrike/poll", { method: "POST" });
+  const data = await res.json();
+  alert(`Polled CrowdStrike Falcon: ${data.ingested || 0} alert(s) ingested.`);
+  closeModal("falconModal");
+  setTimeout(loadAlerts, 400);
+}
+
+loadAlerts();
+</script>
+</body>
+</html>

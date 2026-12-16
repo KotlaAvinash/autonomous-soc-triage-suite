@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+*.db
+*.sqlite3
+*.joblib
+*.bin
+training_data.jsonl
+data/alerts/
+data/logs/
+data/reports/
+.env
